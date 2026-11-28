@@ -1,0 +1,94 @@
+import type { ComputedTierSheet } from '../../shared/types.ts';
+
+export async function exportSheetToPng(
+  cardEl: HTMLElement,
+  fileNameBase: string,
+): Promise<void> {
+  const { toPng } = await import('html-to-image');
+  const tableEl = cardEl.querySelector('.yield-table') as HTMLElement | null;
+  const targetWidth = tableEl
+    ? Math.max(cardEl.scrollWidth, tableEl.scrollWidth + 2)
+    : cardEl.scrollWidth;
+
+  const prevWidth = cardEl.style.width;
+  cardEl.classList.add('export-capture-mode');
+  cardEl.style.width = `${targetWidth}px`;
+
+  try {
+    await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+
+    const dataUrl = await toPng(cardEl, {
+      pixelRatio: 2,
+      backgroundColor: '#ffffff',
+      cacheBust: true,
+    });
+
+    const link = document.createElement('a');
+    link.download = `${fileNameBase}.png`;
+    link.href = dataUrl;
+    link.click();
+  } finally {
+    cardEl.style.width = prevWidth;
+    cardEl.classList.remove('export-capture-mode');
+  }
+}
+
+export async function exportSheetToExcel(
+  sheet: ComputedTierSheet,
+  fileNameBase: string,
+): Promise<void> {
+  const XLSX = await import('xlsx');
+
+  const headers: string[] = ['日期', '起投仓位'];
+  for (let i = 0; i < sheet.meta.sessionCount; i += 1) {
+    const label = sheet.meta.sessionShortHeaders[i];
+    headers.push(`${label}-品种`, `${label}-涨幅`, `${label}-收益`);
+    if (i < sheet.meta.sessionCount - 1) {
+      headers.push(`${label}-最新仓位`);
+    }
+  }
+  headers.push('当天总收益', '最新仓位', '备注');
+
+  const aoa: Array<Array<string | number>> = [[sheet.title], headers];
+
+  for (const row of sheet.rows) {
+    const line: Array<string | number> = [row.dateLabel, row.startPosition];
+
+    if (row.rowType === 'weekend') {
+      const desc = sheet.meta.hasWeekendBonus
+        ? `周末增值订单收益${row.weekendBonusLossComp ? '亏损补' : ''}${row.weekendBonusRate ?? 0}%+周末统一买入理财收益${row.weekendFinanceRate ?? 0}%`
+        : `周末统一买入理财日收益${row.weekendFinanceRate ?? 0}%`;
+
+      const sessionColsCount = (sheet.meta.sessionCount - 1) * 4 + 3;
+      for (let c = 0; c < sessionColsCount; c += 1) {
+        line.push(c === 0 ? desc : '');
+      }
+    } else {
+      for (let i = 0; i < sheet.meta.sessionCount; i += 1) {
+        const s = row.sessions[i];
+        line.push(
+          s.asset || '',
+          s.rate === null ? '' : `${s.isLossComp ? '亏损补' : ''}${s.rate}%`,
+          s.profit === null ? '' : s.profit,
+        );
+        if (i < sheet.meta.sessionCount - 1) {
+          line.push(s.positionAfter === null ? '' : s.positionAfter);
+        }
+      }
+    }
+
+    line.push(
+      row.dailyTotalProfit === null ? '' : row.dailyTotalProfit,
+      row.endPosition,
+      row.remark,
+    );
+    aoa.push(line);
+  }
+
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: headers.length - 1 } }];
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, sheet.meta.label);
+  XLSX.writeFile(wb, `${fileNameBase}.xlsx`);
+}

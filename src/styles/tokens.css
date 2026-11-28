@@ -1,0 +1,79 @@
+:root {
+  /* Light Executive Fintech Palette */
+  --bg-canvas: #eef2f6;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f8fafc;
+  --bg-muted: #f1f5f9;
+  --bg-hover: #f1f5f9;
+
+  /* Navy & Gold Brand Header */
+  --brand-navy-950: #0b1324;
+  --brand-navy-900: #0f172a;
+  --brand-navy-800: #1e293b;
+  --brand-gold-500: #c89b3c;
+  --brand-gold-400: #dfb457;
+  --brand-gold-bg: #fffbeb;
+  --brand-gold-border: #fde68a;
+
+  /* Typography */
+  --text-primary: #0f172a;
+  --text-secondary: #334155;
+  --text-muted: #64748b;
+  --text-faint: #94a3b8;
+  --text-on-dark: #f8fafc;
+  --text-on-dark-muted: #cbd5e1;
+
+  /* Borders */
+  --border-subtle: #e8edf3;
+  --border-default: #dce3ec;
+  --border-strong: #cbd5e1;
+
+  /* Semantic Financial Colors */
+  --profit-text: #047857;
+  --profit-bg: #ecfdf5;
+  --profit-bg-soft: #f3fcf7;
+  --profit-border: #a7f3d0;
+
+  --position-bg-soft: #f4f7fb;
+
+  --loss-comp-text: #b45309;
+  --loss-comp-bg: #fef3c7;
+  --loss-comp-border: #fcd34d;
+
+  --withdraw-text: #b91c1c;
+  --withdraw-bg: #fef2f2;
+  --withdraw-border: #fecaca;
+
+  /* Session Group Accents (Restrained 2.5px stripes + ultra-soft tints) */
+  --s0-accent: #0284c7;
+  --s0-tint: #f2f9fe;
+  --s1-accent: #4f46e5;
+  --s1-tint: #f3f4ff;
+  --s2-accent: #d97706;
+  --s2-tint: #fffbf0;
+  --s3-accent: #7c3aed;
+  --s3-tint: #f7f3ff;
+  --summary-accent: #059669;
+  --summary-tint: #eefbf5;
+
+  /* Weekend Row */
+  --weekend-bg: #fffcf2;
+  --weekend-bg-hover: #fef7df;
+  --weekend-accent: #d97706;
+
+  /* Focus & Live Sync Highlights */
+  --focus-ring: #0284c7;
+  --local-flash: rgba(200, 155, 60, 0.22);
+  --remote-flash: rgba(2, 132, 199, 0.2);
+
+  /* Radii & Elevation */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --shadow-card: 0 10px 30px -12px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.03);
+  --shadow-popover: 0 16px 40px -8px rgba(15, 23, 42, 0.18), 0 2px 8px rgba(15, 23, 42, 0.06);
+  --shadow-sticky-r: 4px 0 10px -4px rgba(15, 23, 42, 0.09);
+
+  /* Fonts */
+  --font-sans: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, sans-serif;
+}
