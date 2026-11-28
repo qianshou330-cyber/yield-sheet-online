@@ -9,16 +9,24 @@ import {
   type WorkbookSnapshotResponse,
   type WorkbookState,
 } from '../shared/types.ts';
-import { api, CLIENT_ID, subscribeEvents } from './api/client.ts';
+import {
+  api,
+  CLIENT_ID,
+  encodeShareHash,
+  subscribeEvents,
+  type StorageMode,
+} from './api/client.ts';
 import { AddPlanModal } from './components/AddPlanModal.tsx';
 import { ControlStrip } from './components/ControlStrip.tsx';
 import { HistoryDrawer } from './components/HistoryDrawer.tsx';
+import { ClientReportView } from './components/report/ClientReportView.tsx';
 import { TopHeader } from './components/TopHeader.tsx';
 import { YieldTable } from './components/YieldTable.tsx';
 import { exportSheetToExcel, exportSheetToPng } from './utils/export.ts';
 
 export function App() {
   const [workbook, setWorkbook] = useState<WorkbookState | null>(null);
+  const [storageMode, setStorageMode] = useState<StorageMode>('server');
   const [version, setVersion] = useState(0);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [onlineCount, setOnlineCount] = useState(1);
@@ -26,6 +34,7 @@ export function App() {
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
+  const [viewMode, setViewMode] = useState<'edit' | 'report'>('edit');
   const [activePlanId, setActivePlanId] = useState<string>('plan-12000');
   const [activeTierId, setActiveTierId] = useState<TierId>('regular');
   const [numberFormat, setNumberFormat] = useState<NumberFormatMode>('standard');
@@ -53,7 +62,7 @@ export function App() {
     }
     toastTimerRef.current = window.setTimeout(() => {
       setToast(null);
-    }, 3200);
+    }, 3400);
   }, []);
 
   const applyServerSnapshot = useCallback((snap: WorkbookSnapshotResponse) => {
@@ -68,13 +77,13 @@ export function App() {
     );
   }, []);
 
-  // Initial load + SSE live subscription
   useEffect(() => {
     let active = true;
     api
       .getWorkbook()
       .then((snap) => {
         if (!active) return;
+        setStorageMode(snap.mode);
         applyServerSnapshot(snap);
       })
       .catch((err) => {
@@ -234,6 +243,25 @@ export function App() {
     [activePlan, activeTierId, runMutation],
   );
 
+  const handleCopyShareLink = useCallback(async () => {
+    if (!workbook) return;
+    try {
+      let shareUrl = window.location.origin + window.location.pathname;
+      if (storageMode === 'local') {
+        const hash = await encodeShareHash(workbook);
+        shareUrl += hash;
+      }
+      await navigator.clipboard.writeText(shareUrl);
+      showToast(
+        storageMode === 'server'
+          ? '实时协作链接已复制，发给任何人打开即可共同编辑'
+          : '已复制带完整数据的分享链接，对方打开即可同步您的最新编辑',
+      );
+    } catch {
+      showToast('浏览器未授权剪贴板，请直接复制地址栏链接');
+    }
+  }, [workbook, storageMode, showToast]);
+
   const handleAddRow = useCallback(
     async (rowType: RowType) => {
       const res = await runMutation(() => api.addRow({ rowType }));
@@ -290,7 +318,7 @@ export function App() {
       undefined,
       false,
     );
-    showToast('已撤销并同步至所有协作者');
+    showToast('已撤销上一步操作');
   }, [undoStack, runMutation, showToast]);
 
   const handleChangeRoundingMode = useCallback(
@@ -306,7 +334,7 @@ export function App() {
       const res = await runMutation(() => api.restoreHistory(historyId));
       if (res) {
         setHistoryOpen(false);
-        showToast(`已回滚至版本 v${targetVersion}，全员已同步`);
+        showToast(`已回滚至版本 v${targetVersion}`);
       }
     },
     [runMutation, showToast],
@@ -336,17 +364,17 @@ export function App() {
     }
   }, [activeSheet, activePlan, showToast]);
 
-  const handleExportExcel = useCallback(() => {
+  const handleExportExcel = useCallback(async () => {
     if (!activeSheet || !activePlan) return;
     const fileBase = `${activePlan.name}-${activeSheet.meta.label}-${activeSheet.meta.sessionCount}期`;
-    exportSheetToExcel(activeSheet, fileBase);
+    await exportSheetToExcel(activeSheet, fileBase);
     showToast('Excel (.xlsx) 文件已导出');
   }, [activeSheet, activePlan, showToast]);
 
   if (loadError) {
     return (
       <div className="loading-screen">
-        <p style={{ color: '#b91c1c', fontWeight: 600 }}>无法连接到协同服务：{loadError}</p>
+        <p style={{ color: '#b91c1c', fontWeight: 600 }}>加载失败：{loadError}</p>
         <button type="button" className="btn-primary" onClick={() => window.location.reload()}>
           重新加载
         </button>
@@ -362,12 +390,37 @@ export function App() {
     );
   }
 
+  if (viewMode === 'report') {
+    return (
+      <>
+        <ClientReportView
+          workbook={workbook}
+          activePlan={activePlan}
+          activeTierId={activeTierId}
+          activeSheet={activeSheet}
+          numberFormat={numberFormat}
+          onSelectPlan={setActivePlanId}
+          onSelectTier={setActiveTierId}
+          onBackToEdit={() => setViewMode('edit')}
+          onNotify={showToast}
+        />
+        {toast && (
+          <div className="toast-banner" role="status" aria-live="polite">
+            <span className="toast-dot" />
+            <span>{toast}</span>
+          </div>
+        )}
+      </>
+    );
+  }
+
   return (
     <main className="app-shell">
       <div className="sheet-card" ref={cardRef}>
         <TopHeader
           title={activeSheet.title}
           onTitleChange={handleTitleChange}
+          storageMode={storageMode}
           connected={connected}
           saving={saving}
           onlineCount={onlineCount}
@@ -383,9 +436,11 @@ export function App() {
           onToggleCompactRows={() => setCompactRows((c) => !c)}
           roundingMode={workbook.roundingMode}
           onChangeRoundingMode={handleChangeRoundingMode}
+          onOpenReportView={() => setViewMode('report')}
+          onCopyShareLink={() => void handleCopyShareLink()}
           onOpenHistory={() => setHistoryOpen(true)}
           onExportPng={handleExportPng}
-          onExportExcel={handleExportExcel}
+          onExportExcel={() => void handleExportExcel()}
           onResetSeed={handleResetSeed}
           exportingPng={exportingPng}
         />

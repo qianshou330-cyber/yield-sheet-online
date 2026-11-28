@@ -1,26 +1,34 @@
 import type { ComputedTierSheet } from '../../shared/types.ts';
 
-export async function exportSheetToPng(
-  cardEl: HTMLElement,
+export async function exportElementToPng(
+  targetEl: HTMLElement,
   fileNameBase: string,
+  fixedWidth?: number,
 ): Promise<void> {
   const { toPng } = await import('html-to-image');
-  const tableEl = cardEl.querySelector('.yield-table') as HTMLElement | null;
-  const targetWidth = tableEl
-    ? Math.max(cardEl.scrollWidth, tableEl.scrollWidth + 2)
-    : cardEl.scrollWidth;
 
-  const prevWidth = cardEl.style.width;
-  cardEl.classList.add('export-capture-mode');
-  cardEl.style.width = `${targetWidth}px`;
+  const tableEl = targetEl.querySelector('.yield-table') as HTMLElement | null;
+  const computedWidth =
+    fixedWidth ??
+    (tableEl
+      ? Math.max(targetEl.scrollWidth, tableEl.scrollWidth + 56)
+      : targetEl.scrollWidth);
+
+  const prevWidth = targetEl.style.width;
+  const prevMinWidth = targetEl.style.minWidth;
+  targetEl.classList.add('export-capture-mode');
+  targetEl.style.width = `${computedWidth}px`;
+  targetEl.style.minWidth = `${computedWidth}px`;
 
   try {
     await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+    await new Promise((resolve) => setTimeout(resolve, 60));
 
-    const dataUrl = await toPng(cardEl, {
+    const dataUrl = await toPng(targetEl, {
       pixelRatio: 2,
       backgroundColor: '#ffffff',
       cacheBust: true,
+      width: computedWidth,
     });
 
     const link = document.createElement('a');
@@ -28,9 +36,17 @@ export async function exportSheetToPng(
     link.href = dataUrl;
     link.click();
   } finally {
-    cardEl.style.width = prevWidth;
-    cardEl.classList.remove('export-capture-mode');
+    targetEl.style.width = prevWidth;
+    targetEl.style.minWidth = prevMinWidth;
+    targetEl.classList.remove('export-capture-mode');
   }
+}
+
+export async function exportSheetToPng(
+  cardEl: HTMLElement,
+  fileNameBase: string,
+): Promise<void> {
+  return exportElementToPng(cardEl, fileNameBase);
 }
 
 export async function exportSheetToExcel(

@@ -7,17 +7,21 @@ import {
   History,
   Image as ImageIcon,
   Pencil,
+  Presentation,
   RotateCcw,
   Settings,
+  Share2,
   Table2,
   Undo2,
 } from 'lucide-react';
 import type { NumberFormatMode, RoundingMode } from '../../shared/types.ts';
+import type { StorageMode } from '../api/client.ts';
 import { formatTimeClock } from '../utils/format.ts';
 
 interface TopHeaderProps {
   title: string;
   onTitleChange: (nextTitle: string) => void;
+  storageMode: StorageMode;
   connected: boolean;
   saving: boolean;
   onlineCount: number;
@@ -31,6 +35,8 @@ interface TopHeaderProps {
   onToggleCompactRows: () => void;
   roundingMode: RoundingMode;
   onChangeRoundingMode: (mode: RoundingMode) => void;
+  onOpenReportView: () => void;
+  onCopyShareLink: () => void;
   onOpenHistory: () => void;
   onExportPng: () => void;
   onExportExcel: () => void;
@@ -41,6 +47,7 @@ interface TopHeaderProps {
 export function TopHeader({
   title,
   onTitleChange,
+  storageMode,
   connected,
   saving,
   onlineCount,
@@ -54,6 +61,8 @@ export function TopHeader({
   onToggleCompactRows,
   roundingMode,
   onChangeRoundingMode,
+  onOpenReportView,
+  onCopyShareLink,
   onOpenHistory,
   onExportPng,
   onExportExcel,
@@ -90,9 +99,11 @@ export function TopHeader({
 
   const syncLabel = saving
     ? '保存中…'
-    : connected
-      ? `实时同步 · ${Math.max(1, onlineCount)} 人在线`
-      : '连接重连中…';
+    : storageMode === 'local'
+      ? '在线独立版 · 自动保存'
+      : connected
+        ? `实时同步 · ${Math.max(1, onlineCount)} 人在线`
+        : '连接重连中…';
 
   return (
     <header className="top-header">
@@ -149,7 +160,11 @@ export function TopHeader({
           className="sync-pill"
           role="status"
           aria-live="polite"
-          title="多人打开同一链接可直接编辑并实时同步"
+          title={
+            storageMode === 'server'
+              ? '多人打开同一链接可直接编辑并实时同步'
+              : '纯静态在线模式：数据保存在本机，可点击「分享」生成带数据链接发给他人'
+          }
         >
           <span
             className={`sync-dot ${saving ? 'saving' : connected ? '' : 'offline'}`}
@@ -159,10 +174,35 @@ export function TopHeader({
 
         <button
           type="button"
+          id="open-report-view-btn"
+          className="header-btn header-btn-gold"
+          onClick={onOpenReportView}
+          title="切换至纯白金私募月报模式，带复利走势图、三档对比，一键导出发客户的超清长图或手机竖版战报"
+        >
+          <Presentation size={14} />
+          <span>客户汇报视图</span>
+        </button>
+
+        <button
+          type="button"
+          className="header-btn"
+          onClick={onCopyShareLink}
+          title={
+            storageMode === 'server'
+              ? '复制当前协作链接发给同事或团队直接打开编辑'
+              : '将当前编辑好的全部数据打包进分享链接并复制，发给他人打开即同步'
+          }
+        >
+          <Share2 size={14} />
+          <span>分享</span>
+        </button>
+
+        <button
+          type="button"
           className="header-btn"
           disabled={!canUndo}
           onClick={onUndo}
-          title="撤销上一次本端修改"
+          title="撤销上一次修改"
         >
           <Undo2 size={14} />
           <span>撤销</span>
@@ -172,7 +212,7 @@ export function TopHeader({
           type="button"
           className="header-btn"
           onClick={onOpenHistory}
-          title="查看多人协同修改历史并支持一键回滚"
+          title="查看修改历史并支持一键回滚"
         >
           <History size={14} />
           <span>历史</span>
@@ -182,7 +222,7 @@ export function TopHeader({
           <button
             type="button"
             id="export-menu-btn"
-            className="header-btn header-btn-gold"
+            className="header-btn"
             disabled={exportingPng}
             onClick={() => setOpenMenu(openMenu === 'export' ? null : 'export')}
           >
@@ -198,12 +238,26 @@ export function TopHeader({
                 role="menuitem"
                 onClick={() => {
                   setOpenMenu(null);
+                  onOpenReportView();
+                }}
+              >
+                <span className="dropdown-item-left">
+                  <Presentation size={15} />
+                  <span>客户月报 / 手机战报图</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                className="dropdown-item"
+                role="menuitem"
+                onClick={() => {
+                  setOpenMenu(null);
                   onExportPng();
                 }}
               >
                 <span className="dropdown-item-left">
                   <ImageIcon size={15} />
-                  <span>导出高清长图 (PNG)</span>
+                  <span>快速导出当前表格 (PNG)</span>
                 </span>
               </button>
               <button

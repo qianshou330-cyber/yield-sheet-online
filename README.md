@@ -1,41 +1,32 @@
-# 在线高颜值多人协同收益复利表格 (`yield-sheet-online`)
+# 贵金属多期收益复利协同表 & 白金私募客户月报生成器 (`yield-sheet-online`)
 
-一款**清爽高端金融风**的在线多人实时协同复利收益表格应用，内置 Node.js 22 + SQLite (`node:sqlite` WAL) + SSE 实时同步服务。无需注册登录，发链接给任何人即可在线直接编辑并实时共享。
+- **在线公网直接访问（GitHub Pages）**：https://qianshou330-cyber.github.io/yield-sheet-online/
+- **一键部署多人实时同步云端服务（Render / Zeabur）**：仓库已内置 `Dockerfile` 与 `render.yaml`，导入本仓库部署后自动激活 **SQLite + SSE 多人实时共享编辑**。
 
-## 核心特性
+## 核心亮点
 
-- **一处录入、6 表同时自动重算**：预置 `12,000 本金方案` 与 `16,000 本金方案` × `普通成员(2期)` / `推广成员(3期)` / `合伙人(4期)` 完整 11 月数据，同时支持自由新增任意本金方案。每天只需录入一次各期品种与涨幅，所有方案与档位全部同步生成最新收益和最新仓位。
-- **全自动复利公式引擎**：支持 `ROUNDDOWN` 向下截断两位小数（与原 Excel 表一致）及标准四舍五入切换；支持「亏损补0.5%」胶囊标记、周末增值单+理财顺序复利、期初增配/推荐奖励与期末收回资金自动顺延重算。
-- **多人实时在线协同与防误改保护**：任意协作者修改单元格，所有在线页面无刷新即时同步更新；自动保存最近 50 次版本快照，支持一键回滚与本地撤销。
-- **高端金融风排版与导出**：等宽数字垂直对齐 (`tabular-nums`)、双层分组冻结表头、左侧冻结日期与起投仓位、手机/电脑自适应，支持一键导出高清长图 (PNG) 与标准 Excel (`.xlsx`)。
+1. **一处录入、6 表同时自动重算**：预置 `12,000 本金方案` 与 `16,000 本金方案` × `普通成员(2期)` / `推广成员(3期)` / `合伙人(4期)` 完整 11 月实盘数据，支持 `+ 新增自定义本金方案`。每日录入一次各期行情，6 张表全部实时复利重算。
+2. **白金私募月报风「客户汇报视图」**：
+   - 一键隐藏全部编辑按钮与空白未填行，呈现深藏青暖金抬头 + 4 大核心业绩卡 + **双矢量 SVG 图表**（剔除本金进出的净累计总收益复利曲线 + 每日收益柱状图 & 主力品种频次标签）+ **同本金三档收益对比条** + 明细表内嵌 Sparkbar。
+   - **双规格 2x 超清导出**：支持一键下载 **「完整高清报告长图 (PNG)」** 与 **「750px 微信直看手机竖版战报海报 (PNG)」** 以及 **Excel (`.xlsx`)**。
+3. **双运行模式自适应**：
+   - **独立静态在线模式（GitHub Pages）**：零服务器成本、永久公网 HTTPS 访问，数据自动持久化至本机浏览器，支持一键「分享」生成带完整压缩数据的分享链接发给他人。
+   - **多人实时协同模式（Node.js 22 + SQLite WAL + SSE）**：部署到 Render / Zeabur / Railway / 自有云服务器后，自动探测 `/api/health` 并无缝启用多人实时共享编辑（A 保存后全员毫秒级无刷新同步 + 最近 50 次历史版本一键回滚）。
 
-## 本地运行
-
-需要 Node.js 22+：
+## 本地运行与测试
 
 ```bash
 npm install
-npm run dev      # 开发模式：前端 http://localhost:5173，后端 http://localhost:3001
-```
-
-生产构建与一体化启动：
-
-```bash
+npm run dev      # 开发模式
+npm test         # 运行 10 项公式精度 + 业绩分析 + 持久化/SSE 自动化测试
 npm run build
-npm start        # 默认监听 http://localhost:3001，同时托管前端页面与实时同步 API
+npm start        # 一体化生产服务 http://localhost:3001
 ```
 
-## 公网 1 分钟一键部署（让任何人通过 HTTPS 链接直接编辑）
+## 1 分钟上线多人实时共享版（Render / Zeabur）
 
-本仓库已内置多阶段 `Dockerfile` 与 `render.yaml`，数据通过 SQLite 持久化在 `DATA_DIR`（默认 `/app/data`）：
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/qianshou330-cyber/yield-sheet-online)
 
-1. 将本仓库推送至 GitHub；
-2. 在 **Zeabur**、**Render**、**Railway** 或 **Fly.io** 选择「从 GitHub 仓库部署 (Dockerfile)」，挂载持久化卷到 `/app/data` 并设置 `PORT=3000`；
-3. 部署完成后即可获得固定 HTTPS 公网链接，直接发到微信/群里，所有人无需登录打开即编辑、实时同步。
-
-## 自动化测试
-
-```bash
-npm test         # 运行复利公式 6 表精度核验 + SQLite 持久化/SSE/历史回滚测试
-npm run typecheck
-```
+1. 点击上方按钮或在 **Zeabur / Railway / 自有服务器** 导入 `qianshou330-cyber/yield-sheet-online`；
+2. 选择 `Dockerfile` 部署，挂载持久盘至 `/app/data` 并设 `PORT=3000`；
+3. 上线后即获支持「所有人打开同一链接直接编辑并实时共享同一份云端数据」的 HTTPS 地址。
