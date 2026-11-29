@@ -2,6 +2,7 @@ export type TierId = 'regular' | 'promoter' | 'partner';
 export type RowType = 'trading' | 'weekend';
 export type RoundingMode = 'trunc' | 'round';
 export type NumberFormatMode = 'standard' | 'compact';
+export type TableAlignMode = 'center' | 'right';
 
 export interface TierMeta {
   id: TierId;

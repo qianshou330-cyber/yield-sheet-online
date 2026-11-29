@@ -6,6 +6,7 @@ import {
   type ComputedTierSheet,
   type NumberFormatMode,
   type RowType,
+  type TableAlignMode,
 } from '../../shared/types.ts';
 import { formatMoney, formatSignedMoney } from '../utils/format.ts';
 import { EditableRateCell, EditableTextCell } from './EditableCell.tsx';
@@ -16,6 +17,7 @@ interface YieldTableProps {
   sheet: ComputedTierSheet;
   planName: string;
   numberFormat: NumberFormatMode;
+  tableAlign: TableAlignMode;
   compactRows: boolean;
   flashRow: { rowId: string; kind: 'local' | 'remote'; nonce: number } | null;
   onPatchMarketRow: (
@@ -44,6 +46,7 @@ export function YieldTable({
   sheet,
   planName,
   numberFormat,
+  tableAlign,
   compactRows,
   flashRow,
   onPatchMarketRow,
@@ -65,7 +68,9 @@ export function YieldTable({
         ))}
       </datalist>
 
-      <div className={`table-scroll-container ${compactRows ? 'compact-rows' : ''}`}>
+      <div
+        className={`table-scroll-container table-align-${tableAlign} ${compactRows ? 'compact-rows' : ''}`}
+      >
         <table className="yield-table" aria-label={sheet.title}>
           <thead>
             <tr className="header-group-row">
@@ -132,7 +137,7 @@ export function YieldTable({
                     <div className="cell-inner date-cell-inner">
                       <EditableTextCell
                         value={row.dateLabel}
-                        align="left"
+                        align={tableAlign === 'center' ? 'center' : 'left'}
                         placeholder="日期"
                         className="date-inline-cell"
                         ariaLabel={`编辑日期 ${row.dateLabel}`}

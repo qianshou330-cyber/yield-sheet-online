@@ -14,7 +14,7 @@ import {
   Table2,
   Undo2,
 } from 'lucide-react';
-import type { NumberFormatMode, RoundingMode } from '../../shared/types.ts';
+import type { NumberFormatMode, RoundingMode, TableAlignMode } from '../../shared/types.ts';
 import type { StorageMode } from '../api/client.ts';
 import { formatTimeClock } from '../utils/format.ts';
 
@@ -31,6 +31,8 @@ interface TopHeaderProps {
   onUndo: () => void;
   numberFormat: NumberFormatMode;
   onToggleNumberFormat: () => void;
+  tableAlign: TableAlignMode;
+  onToggleTableAlign: () => void;
   compactRows: boolean;
   onToggleCompactRows: () => void;
   roundingMode: RoundingMode;
@@ -57,6 +59,8 @@ export function TopHeader({
   onUndo,
   numberFormat,
   onToggleNumberFormat,
+  tableAlign,
+  onToggleTableAlign,
   compactRows,
   onToggleCompactRows,
   roundingMode,
@@ -290,6 +294,15 @@ export function TopHeader({
           </button>
           {openMenu === 'settings' && (
             <div className="dropdown-menu" role="menu">
+              <button
+                type="button"
+                className="dropdown-item"
+                role="menuitem"
+                onClick={onToggleTableAlign}
+              >
+                <span>表格文字居中对齐</span>
+                {tableAlign === 'center' && <Check size={14} />}
+              </button>
               <button
                 type="button"
                 className="dropdown-item"

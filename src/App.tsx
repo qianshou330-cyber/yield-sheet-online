@@ -5,6 +5,7 @@ import {
   type NumberFormatMode,
   type RoundingMode,
   type RowType,
+  type TableAlignMode,
   type TierId,
   type WorkbookSnapshotResponse,
   type WorkbookState,
@@ -24,6 +25,18 @@ import { TopHeader } from './components/TopHeader.tsx';
 import { YieldTable } from './components/YieldTable.tsx';
 import { exportSheetToExcel, exportSheetToPng } from './utils/export.ts';
 
+const ALIGN_PREF_KEY = 'yield_sheet_table_align_v1';
+
+function readInitialAlign(): TableAlignMode {
+  try {
+    const saved = localStorage.getItem(ALIGN_PREF_KEY);
+    if (saved === 'center' || saved === 'right') return saved;
+  } catch {
+    // ignore storage restrictions
+  }
+  return 'center';
+}
+
 export function App() {
   const [workbook, setWorkbook] = useState<WorkbookState | null>(null);
   const [storageMode, setStorageMode] = useState<StorageMode>('server');
@@ -38,6 +51,7 @@ export function App() {
   const [activePlanId, setActivePlanId] = useState<string>('plan-12000');
   const [activeTierId, setActiveTierId] = useState<TierId>('regular');
   const [numberFormat, setNumberFormat] = useState<NumberFormatMode>('standard');
+  const [tableAlign, setTableAlign] = useState<TableAlignMode>(readInitialAlign);
   const [compactRows, setCompactRows] = useState(false);
 
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -371,6 +385,18 @@ export function App() {
     showToast('Excel (.xlsx) 文件已导出');
   }, [activeSheet, activePlan, showToast]);
 
+  const handleToggleTableAlign = useCallback(() => {
+    setTableAlign((prev) => {
+      const next: TableAlignMode = prev === 'center' ? 'right' : 'center';
+      try {
+        localStorage.setItem(ALIGN_PREF_KEY, next);
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
   if (loadError) {
     return (
       <div className="loading-screen">
@@ -399,6 +425,8 @@ export function App() {
           activeTierId={activeTierId}
           activeSheet={activeSheet}
           numberFormat={numberFormat}
+          tableAlign={tableAlign}
+          onToggleTableAlign={handleToggleTableAlign}
           onSelectPlan={setActivePlanId}
           onSelectTier={setActiveTierId}
           onBackToEdit={() => setViewMode('edit')}
@@ -432,6 +460,8 @@ export function App() {
           onToggleNumberFormat={() =>
             setNumberFormat((m) => (m === 'standard' ? 'compact' : 'standard'))
           }
+          tableAlign={tableAlign}
+          onToggleTableAlign={handleToggleTableAlign}
           compactRows={compactRows}
           onToggleCompactRows={() => setCompactRows((c) => !c)}
           roundingMode={workbook.roundingMode}
@@ -463,6 +493,7 @@ export function App() {
           sheet={activeSheet}
           planName={activePlan.name}
           numberFormat={numberFormat}
+          tableAlign={tableAlign}
           compactRows={compactRows}
           flashRow={flashRow}
           onPatchMarketRow={handlePatchMarketRow}

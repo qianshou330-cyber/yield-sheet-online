@@ -1,13 +1,18 @@
 import { Fragment } from 'react';
 import { CalendarDays } from 'lucide-react';
 import type { ReportAnalytics } from '../../../shared/analytics.ts';
-import type { ComputedTierSheet, NumberFormatMode } from '../../../shared/types.ts';
+import type {
+  ComputedTierSheet,
+  NumberFormatMode,
+  TableAlignMode,
+} from '../../../shared/types.ts';
 import { formatMoney, formatRate, formatSignedMoney } from '../../utils/format.ts';
 
 interface DesktopReportTableProps {
   sheet: ComputedTierSheet;
   analytics: ReportAnalytics;
   numberFormat: NumberFormatMode;
+  tableAlign: TableAlignMode;
   hideBlankRows: boolean;
 }
 
@@ -15,6 +20,7 @@ export function DesktopReportTable({
   sheet,
   analytics,
   numberFormat,
+  tableAlign,
   hideBlankRows,
 }: DesktopReportTableProps) {
   const rows = hideBlankRows ? analytics.filledRows : sheet.rows;
@@ -34,7 +40,7 @@ export function DesktopReportTable({
         </span>
       </div>
 
-      <div className="report-table-wrap">
+      <div className={`report-table-wrap table-align-${tableAlign}`}>
         <table className="yield-table report-ledger-table">
           <thead>
             <tr className="header-group-row">

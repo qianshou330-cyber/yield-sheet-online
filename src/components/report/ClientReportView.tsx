@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import {
+  AlignCenter,
   ArrowLeft,
   BarChart3,
   Download,
@@ -16,6 +17,7 @@ import {
   type ComputedTierSheet,
   type NumberFormatMode,
   type PrincipalPlan,
+  type TableAlignMode,
   type TierId,
   type WorkbookState,
 } from '../../../shared/types.ts';
@@ -34,6 +36,8 @@ interface ClientReportViewProps {
   activeTierId: TierId;
   activeSheet: ComputedTierSheet;
   numberFormat: NumberFormatMode;
+  tableAlign: TableAlignMode;
+  onToggleTableAlign: () => void;
   onSelectPlan: (planId: string) => void;
   onSelectTier: (tierId: TierId) => void;
   onBackToEdit: () => void;
@@ -46,6 +50,8 @@ export function ClientReportView({
   activeTierId,
   activeSheet,
   numberFormat,
+  tableAlign,
+  onToggleTableAlign,
   onSelectPlan,
   onSelectTier,
   onBackToEdit,
@@ -189,6 +195,18 @@ export function ClientReportView({
             />
             <span>隐藏空白日</span>
           </label>
+
+          {layoutMode === 'desktop' && (
+            <label className="report-toggle-chip">
+              <input
+                type="checkbox"
+                checked={tableAlign === 'center'}
+                onChange={onToggleTableAlign}
+              />
+              <AlignCenter size={13} />
+              <span>文字居中</span>
+            </label>
+          )}
         </div>
 
         <div className="report-toolbar-right">
@@ -355,6 +373,7 @@ export function ClientReportView({
                 sheet={activeSheet}
                 analytics={analytics}
                 numberFormat={numberFormat}
+                tableAlign={tableAlign}
                 hideBlankRows={hideBlankRows}
               />
 

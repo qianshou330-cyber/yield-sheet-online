@@ -795,6 +795,41 @@ tr:hover .date-row-actions,
   opacity: 1;
 }
 
+/* Full-Table Centered Alignment Mode (Default) */
+.table-align-center .yield-table td .cell-inner {
+  justify-content: center;
+  text-align: center;
+}
+
+.table-align-center .yield-table .date-cell-inner {
+  justify-content: center;
+  padding: 0 6px;
+}
+
+.table-align-center .yield-table .date-row-actions {
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: rgba(241, 246, 252, 0.94);
+  border-radius: 5px;
+  padding: 1px 2px;
+}
+
+.table-align-center .yield-table tr.row-weekend .date-row-actions {
+  background: rgba(254, 247, 223, 0.96);
+}
+
+.table-align-center .yield-table .inline-input,
+.table-align-center .yield-table .inline-input-num {
+  text-align: center;
+}
+
+.table-align-center .yield-table .remark-content {
+  justify-content: center;
+  text-align: center;
+}
+
 .row-mini-btn {
   width: 20px;
   height: 20px;

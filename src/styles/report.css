@@ -686,6 +686,27 @@
   z-index: 1;
 }
 
+.table-align-center .report-ledger-table .sparkbar-fill {
+  left: 0;
+  right: auto;
+  border-radius: 0 3px 3px 0;
+  background: linear-gradient(90deg, rgba(16, 185, 129, 0.2), rgba(16, 185, 129, 0.08));
+}
+
+.table-align-center .report-ledger-table .sparkbar-fill.weekend {
+  background: linear-gradient(90deg, rgba(217, 119, 6, 0.2), rgba(217, 119, 6, 0.08));
+}
+
+.table-align-center .report-ledger-table td.col-remark .remark-content {
+  justify-content: center;
+  text-align: center;
+}
+
+.table-align-center .report-ledger-table .report-total-row .cell-inner {
+  justify-content: center;
+  text-align: center;
+}
+
 .report-total-row {
   background: #f4f7fb !important;
   border-top: 2px solid #cbd5e1;
