@@ -117,4 +117,38 @@ describe('Collaborative backend REST + SQLite + SSE', () => {
     const rolled = (await rollbackRes.json()) as WorkbookSnapshotResponse;
     expect(rolled.workbook.plans[0].basePrincipal).toBe(12000);
   });
+
+  it('advertises SSE realtime on /api/health and persists December & custom months independently', async () => {
+    const health = (await (await fetch(`${baseUrl}/api/health`)).json()) as {
+      ok: boolean;
+      realtime: string;
+      storage: string;
+    };
+    expect(health.ok).toBe(true);
+    expect(health.realtime).toBe('sse');
+    expect(health.storage).toBe('node-sqlite');
+
+    const patchDec = await fetch(`${baseUrl}/api/workbook/market/2026-12-01`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        monthId: '2026-12',
+        sessionIndex: 0,
+        asset: '白银',
+        rate: 0.66,
+      }),
+    });
+    expect(patchDec.status).toBe(200);
+    const updated = (await patchDec.json()) as WorkbookSnapshotResponse;
+    const dec = updated.workbook.months?.find((m) => m.id === '2026-12');
+    expect(dec?.marketRows[0].sessions[0].asset).toBe('白银');
+    expect(dec?.marketRows[0].sessions[0].rate).toBe(0.66);
+
+    const addMonth = await fetch(`${baseUrl}/api/workbook/months`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ year: 2027, month: 1, startMode: 'fresh' }),
+    });
+    expect(addMonth.status).toBe(201);
+  });
 });

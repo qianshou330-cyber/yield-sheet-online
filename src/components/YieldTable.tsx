@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { CalendarDays, Plus, Repeat2, Trash2 } from 'lucide-react';
 import {
   ASSET_SUGGESTIONS,
@@ -40,6 +40,7 @@ interface YieldTableProps {
   ) => void;
   onAddRow: (rowType: RowType) => void;
   onDeleteRow: (rowId: string, dateLabel: string) => void;
+  onInvalidInput?: (raw: string) => void;
 }
 
 export function YieldTable({
@@ -53,12 +54,28 @@ export function YieldTable({
   onSaveRemark,
   onAddRow,
   onDeleteRow,
+  onInvalidInput,
 }: YieldTableProps) {
   const [editingRemarkRow, setEditingRemarkRow] = useState<ComputedRowResult | null>(null);
+  const [activeFlash, setActiveFlash] = useState<{
+    rowId: string;
+    kind: 'local' | 'remote';
+  } | null>(null);
+
+  useEffect(() => {
+    if (!flashRow) return;
+    setActiveFlash({ rowId: flashRow.rowId, kind: flashRow.kind });
+    const timer = window.setTimeout(
+      () => setActiveFlash(null),
+      flashRow.kind === 'remote' ? 1400 : 650,
+    );
+    return () => window.clearTimeout(timer);
+  }, [flashRow]);
 
   const sessionCount = sheet.meta.sessionCount;
   // Total columns spanned by all session groups: (N-1)*4 + 3
   const sessionColSpan = (sessionCount - 1) * 4 + 3;
+  const hasAnyFilledDay = sheet.summary.filledDays > 0;
 
   return (
     <>
@@ -119,18 +136,19 @@ export function YieldTable({
 
           <tbody>
             {sheet.rows.map((row) => {
-              const isFlashing = flashRow?.rowId === row.id;
+              const isFlashing = activeFlash?.rowId === row.id;
               const flashClass = isFlashing
-                ? flashRow.kind === 'remote'
+                ? activeFlash.kind === 'remote'
                   ? 'row-flash-remote'
                   : 'row-flash-local'
                 : '';
+              const isBlankForExport = hasAnyFilledDay && !row.hasAnyData;
 
               return (
                 <tr
-                  key={`${row.id}-${isFlashing ? flashRow.nonce : 0}`}
+                  key={row.id}
                   data-row-id={row.id}
-                  className={`${row.rowType === 'weekend' ? 'row-weekend' : ''} ${flashClass}`}
+                  className={`${row.rowType === 'weekend' ? 'row-weekend' : ''} ${isBlankForExport ? 'row-blank' : ''} ${flashClass}`}
                 >
                   {/* Sticky Date Cell */}
                   <td className="sticky-col-date">
@@ -194,6 +212,7 @@ export function YieldTable({
                       colSpan={sessionColSpan}
                       hasWeekendBonus={sheet.meta.hasWeekendBonus}
                       onUpdateWeekend={(patch) => onPatchMarketRow(row.id, patch)}
+                      onInvalidInput={onInvalidInput}
                     />
                   ) : (
                     row.sessions.map((session, sIdx) => {
@@ -219,6 +238,7 @@ export function YieldTable({
                               rate={session.rate}
                               isLossComp={session.isLossComp}
                               ariaLabel={`${row.dateLabel} 第${sIdx + 1}期涨幅`}
+                              onInvalidInput={onInvalidInput}
                               onCommit={(nextRate, nextLossComp) =>
                                 onPatchMarketRow(row.id, {
                                   sessionIndex: sIdx,
@@ -347,7 +367,7 @@ export function YieldTable({
         </div>
 
         <div className="footer-note tabular-nums">
-          全月累计收益{' '}
+          {sheet.monthLabel}累计收益{' '}
           <strong style={{ color: '#047857' }}>
             {formatSignedMoney(sheet.summary.totalProfit, numberFormat)}
           </strong>{' '}

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { computeTierSheet } from '../shared/formula.ts';
+import { computeMonthTierSheet } from '../shared/formula.ts';
+import { getWorkbookMonths, normalizeWorkbook, resolveMonthSheet } from '../shared/seedData.ts';
 import {
   TIER_ORDER,
+  type MonthStartMode,
   type NumberFormatMode,
   type RoundingMode,
   type RowType,
@@ -12,12 +14,18 @@ import {
 } from '../shared/types.ts';
 import {
   api,
+  clearShareHashFromUrl,
   CLIENT_ID,
   encodeShareHash,
+  exportWorkbookToJsonFile,
+  getLastLocalWriteError,
+  parseBackupJsonText,
   subscribeEvents,
-  type StorageMode,
+  type StorageConnectionInfo,
 } from './api/client.ts';
+import { AddMonthModal } from './components/AddMonthModal.tsx';
 import { AddPlanModal } from './components/AddPlanModal.tsx';
+import { CloudConfigModal } from './components/CloudConfigModal.tsx';
 import { ControlStrip } from './components/ControlStrip.tsx';
 import { HistoryDrawer } from './components/HistoryDrawer.tsx';
 import { ClientReportView } from './components/report/ClientReportView.tsx';
@@ -26,6 +34,8 @@ import { YieldTable } from './components/YieldTable.tsx';
 import { exportSheetToExcel, exportSheetToPng } from './utils/export.ts';
 
 const ALIGN_PREF_KEY = 'yield_sheet_table_align_v1';
+const ACTIVE_MONTH_PREF_KEY = 'yield_sheet_active_month_v1';
+const HIDE_BLANK_EXPORT_PREF_KEY = 'yield_sheet_hide_blank_export_v1';
 
 function readInitialAlign(): TableAlignMode {
   try {
@@ -37,25 +47,56 @@ function readInitialAlign(): TableAlignMode {
   return 'center';
 }
 
+function readInitialActiveMonth(): string {
+  try {
+    return localStorage.getItem(ACTIVE_MONTH_PREF_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+function readInitialHideBlankExport(): boolean {
+  try {
+    const saved = localStorage.getItem(HIDE_BLANK_EXPORT_PREF_KEY);
+    if (saved === 'false') return false;
+  } catch {
+    // ignore
+  }
+  return true;
+}
+
 export function App() {
   const [workbook, setWorkbook] = useState<WorkbookState | null>(null);
-  const [storageMode, setStorageMode] = useState<StorageMode>('server');
+  const [connection, setConnection] = useState<StorageConnectionInfo>({
+    mode: 'local',
+    realtime: 'none',
+    apiBase: '',
+    storageLabel: 'detecting',
+    localWriteError: null,
+  });
   const [version, setVersion] = useState(0);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [onlineCount, setOnlineCount] = useState(1);
   const [connected, setConnected] = useState(false);
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [connectionEpoch, setConnectionEpoch] = useState(0);
 
   const [viewMode, setViewMode] = useState<'edit' | 'report'>('edit');
+  const [activeMonthId, setActiveMonthId] = useState<string>(readInitialActiveMonth);
   const [activePlanId, setActivePlanId] = useState<string>('plan-12000');
   const [activeTierId, setActiveTierId] = useState<TierId>('regular');
   const [numberFormat, setNumberFormat] = useState<NumberFormatMode>('standard');
   const [tableAlign, setTableAlign] = useState<TableAlignMode>(readInitialAlign);
   const [compactRows, setCompactRows] = useState(false);
+  const [hideBlankOnQuickExport, setHideBlankOnQuickExport] = useState<boolean>(
+    readInitialHideBlankExport,
+  );
 
   const [historyOpen, setHistoryOpen] = useState(false);
   const [addPlanOpen, setAddPlanOpen] = useState(false);
+  const [addMonthOpen, setAddMonthOpen] = useState(false);
+  const [cloudModalOpen, setCloudModalOpen] = useState(false);
   const [exportingPng, setExportingPng] = useState(false);
 
   const [undoStack, setUndoStack] = useState<WorkbookState[]>([]);
@@ -68,6 +109,16 @@ export function App() {
 
   const toastTimerRef = useRef<number | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
+  const versionRef = useRef(0);
+  const savingRef = useRef(false);
+
+  useEffect(() => {
+    versionRef.current = version;
+  }, [version]);
+
+  useEffect(() => {
+    savingRef.current = saving;
+  }, [saving]);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -76,29 +127,86 @@ export function App() {
     }
     toastTimerRef.current = window.setTimeout(() => {
       setToast(null);
-    }, 3400);
+    }, 3600);
+  }, []);
+
+  const handleSelectMonth = useCallback((monthId: string) => {
+    setActiveMonthId(monthId);
+    try {
+      localStorage.setItem(ACTIVE_MONTH_PREF_KEY, monthId);
+    } catch {
+      // ignore
+    }
   }, []);
 
   const applyServerSnapshot = useCallback((snap: WorkbookSnapshotResponse) => {
-    setWorkbook(snap.workbook);
+    const normalized = normalizeWorkbook(snap.workbook);
+    const months = getWorkbookMonths(normalized);
+    setWorkbook(normalized);
     setVersion(snap.version);
     setUpdatedAt(snap.updatedAt);
     setOnlineCount(snap.onlineCount);
-    setActivePlanId((prev) =>
-      snap.workbook.plans.some((p) => p.id === prev)
-        ? prev
-        : snap.workbook.plans[0]?.id ?? 'plan-12000',
-    );
+
+    setActiveMonthId((prevMonthId) => {
+      const resolvedMonth =
+        prevMonthId && months.some((m) => m.id === prevMonthId)
+          ? prevMonthId
+          : normalized.defaultMonthId && months.some((m) => m.id === normalized.defaultMonthId)
+            ? normalized.defaultMonthId
+            : months[0].id;
+      setActivePlanId((prevPlanId) => {
+        const m = resolveMonthSheet(normalized, resolvedMonth);
+        return m.plans.some((p) => p.id === prevPlanId)
+          ? prevPlanId
+          : m.plans[0]?.id ?? 'plan-12000';
+      });
+      return resolvedMonth;
+    });
   }, []);
 
+  // Load workbook & subscribe to live updates (re-runs whenever user updates cloud backend URL)
   useEffect(() => {
     let active = true;
+    setLoadError(null);
+
+    const refreshFromCloudIfStale = async () => {
+      try {
+        const snap = await api.getWorkbook();
+        if (!active) return;
+        setConnection(snap.connection);
+        if (snap.version > versionRef.current) {
+          applyServerSnapshot(snap);
+        }
+      } catch {
+        // ignore transient refresh failure
+      }
+    };
+
     api
       .getWorkbook()
       .then((snap) => {
         if (!active) return;
-        setStorageMode(snap.mode);
+        setConnection(snap.connection);
         applyServerSnapshot(snap);
+
+        if (snap.pendingShareWorkbook) {
+          clearShareHashFromUrl();
+          const shouldImport = window.confirm(
+            '检测到分享链接中包含一份表格快照数据，是否导入并覆盖当前数据？（原数据会自动保存在历史记录中，可随时一键回滚）',
+          );
+          if (shouldImport) {
+            void api
+              .putSnapshot(snap.pendingShareWorkbook, '从分享链接导入数据')
+              .then((imported) => {
+                if (!active) return;
+                applyServerSnapshot(imported);
+                showToast('已从分享链接导入表格数据');
+              })
+              .catch((err) => {
+                showToast(err instanceof Error ? err.message : '导入分享数据失败');
+              });
+          }
+        }
       })
       .catch((err) => {
         if (!active) return;
@@ -112,16 +220,15 @@ export function App() {
       onPresence: (evt) => {
         if (active) setOnlineCount(evt.onlineCount);
       },
+      onReconnect: () => {
+        if (active) void refreshFromCloudIfStale();
+      },
       onUpdate: (evt) => {
         if (!active) return;
-        setWorkbook(evt.workbook);
+        const normalized = normalizeWorkbook(evt.workbook);
+        setWorkbook(normalized);
         setVersion(evt.version);
         setUpdatedAt(evt.updatedAt);
-        setActivePlanId((prev) =>
-          evt.workbook.plans.some((p) => p.id === prev)
-            ? prev
-            : evt.workbook.plans[0]?.id ?? 'plan-12000',
-        );
 
         if (evt.clientId !== CLIENT_ID) {
           if (evt.changedRowId) {
@@ -136,11 +243,35 @@ export function App() {
       },
     });
 
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshFromCloudIfStale();
+      }
+    };
+
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      const activeEl = document.activeElement;
+      if (activeEl instanceof HTMLInputElement && activeEl.classList.contains('inline-input')) {
+        activeEl.blur();
+      }
+      if (savingRef.current) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    window.addEventListener('beforeunload', handleBeforeUnload);
+
     return () => {
       active = false;
       unsubscribe();
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      window.removeEventListener('beforeunload', handleBeforeUnload);
     };
-  }, [applyServerSnapshot, showToast]);
+  }, [applyServerSnapshot, showToast, connectionEpoch]);
 
   const pushUndo = useCallback((prev: WorkbookState) => {
     setUndoStack((stack) => [...stack.slice(-19), structuredClone(prev)]);
@@ -159,12 +290,21 @@ export function App() {
       try {
         const res = await requestFn();
         applyServerSnapshot(res);
+        setConnection((prev) => ({
+          ...prev,
+          localWriteError: prev.mode === 'local' ? getLastLocalWriteError() : null,
+        }));
         if (flashRowId) {
           setFlashRow({ rowId: flashRowId, kind: 'local', nonce: Date.now() });
         }
         return res;
       } catch (err) {
-        showToast(err instanceof Error ? err.message : '保存失败，请重试');
+        const msg = err instanceof Error ? err.message : '保存失败，请重试';
+        setConnection((prev) => ({
+          ...prev,
+          localWriteError: prev.mode === 'local' ? getLastLocalWriteError() : prev.localWriteError,
+        }));
+        showToast(msg);
         return null;
       } finally {
         setSaving(false);
@@ -173,26 +313,65 @@ export function App() {
     [workbook, pushUndo, applyServerSnapshot, showToast],
   );
 
-  const activePlan = useMemo(() => {
+  const months = useMemo(() => (workbook ? getWorkbookMonths(workbook) : []), [workbook]);
+
+  const activeMonth = useMemo(() => {
     if (!workbook) return null;
-    return workbook.plans.find((p) => p.id === activePlanId) ?? workbook.plans[0];
-  }, [workbook, activePlanId]);
+    return resolveMonthSheet(workbook, activeMonthId || undefined);
+  }, [workbook, activeMonthId]);
+
+  const activePlan = useMemo(() => {
+    if (!activeMonth) return null;
+    return activeMonth.plans.find((p) => p.id === activePlanId) ?? activeMonth.plans[0];
+  }, [activeMonth, activePlanId]);
 
   const activeSheet = useMemo(() => {
-    if (!workbook || !activePlan) return null;
-    return computeTierSheet(workbook, activePlan.id, activeTierId);
-  }, [workbook, activePlan, activeTierId]);
+    if (!workbook || !activeMonth || !activePlan) return null;
+    return computeMonthTierSheet(workbook, activeMonth.id, activePlan.id, activeTierId);
+  }, [workbook, activeMonth, activePlan, activeTierId]);
 
   const tierLatestPositions = useMemo<Record<TierId, number>>(() => {
-    if (!workbook || !activePlan) {
+    if (!workbook || !activeMonth || !activePlan) {
       return { regular: 0, promoter: 0, partner: 0 };
     }
     const result = {} as Record<TierId, number>;
     for (const tierId of TIER_ORDER) {
-      result[tierId] = computeTierSheet(workbook, activePlan.id, tierId).summary.latestPosition;
+      result[tierId] = computeMonthTierSheet(
+        workbook,
+        activeMonth.id,
+        activePlan.id,
+        tierId,
+      ).summary.latestPosition;
     }
     return result;
-  }, [workbook, activePlan]);
+  }, [workbook, activeMonth, activePlan]);
+
+  const monthFilledCounts = useMemo<Record<string, { filled: number; total: number }>>(() => {
+    if (!workbook) return {};
+    const counts: Record<string, { filled: number; total: number }> = {};
+    for (const m of months) {
+      const firstPlan = m.plans[0];
+      if (!firstPlan) {
+        counts[m.id] = { filled: 0, total: m.marketRows.length };
+      } else {
+        const computed = computeMonthTierSheet(workbook, m.id, firstPlan.id, 'regular');
+        counts[m.id] = {
+          filled: computed.summary.filledDays,
+          total: computed.summary.totalDays,
+        };
+      }
+    }
+    return counts;
+  }, [workbook, months]);
+
+  const hasMonthLeverageTemplate = useMemo(() => {
+    if (!activeMonth || activeMonth.marketRows.length === 0) return false;
+    const firstRowId = activeMonth.marketRows[0].id;
+    return activeMonth.plans.some((plan) => {
+      const regNote = plan.tiers.regular.rowNotes[firstRowId];
+      return Boolean(regNote && (regNote.openingAdjustment ?? 0) > 0);
+    });
+  }, [activeMonth]);
 
   const handlePatchMarketRow = useCallback(
     (
@@ -209,9 +388,13 @@ export function App() {
         weekendFinanceRate?: number | null;
       },
     ) => {
-      void runMutation(() => api.patchMarketRow(rowId, patch), rowId);
+      if (!activeMonth) return;
+      void runMutation(
+        () => api.patchMarketRow(rowId, { ...patch, monthId: activeMonth.id }),
+        rowId,
+      );
     },
-    [runMutation],
+    [activeMonth, runMutation],
   );
 
   const handleSaveRemark = useCallback(
@@ -219,10 +402,11 @@ export function App() {
       rowId: string,
       patch: { openingAdjustment: number; closingAdjustment: number; remark: string },
     ) => {
-      if (!activePlan) return;
+      if (!activeMonth || !activePlan) return;
       void runMutation(
         () =>
           api.patchPlan(activePlan.id, {
+            monthId: activeMonth.id,
             tierId: activeTierId,
             rowId,
             ...patch,
@@ -230,70 +414,88 @@ export function App() {
         rowId,
       );
     },
-    [activePlan, activeTierId, runMutation],
+    [activeMonth, activePlan, activeTierId, runMutation],
   );
 
   const handleUpdatePrincipal = useCallback(
     (nextPrincipal: number) => {
-      if (!activePlan) return;
+      if (!activeMonth || !activePlan) return;
       void runMutation(() =>
-        api.patchPlan(activePlan.id, { basePrincipal: nextPrincipal }),
+        api.patchPlan(activePlan.id, {
+          monthId: activeMonth.id,
+          basePrincipal: nextPrincipal,
+        }),
       );
-      showToast(`已更新初始本金为 ${nextPrincipal.toLocaleString('en-US')}，全表已自动复利重算`);
+      showToast(
+        `已更新 ${activeMonth.monthLabel} 初始本金为 ${nextPrincipal.toLocaleString('en-US')}，当月已自动复利重算`,
+      );
     },
-    [activePlan, runMutation, showToast],
+    [activeMonth, activePlan, runMutation, showToast],
   );
 
   const handleTitleChange = useCallback(
     (nextTitle: string) => {
-      if (!activePlan) return;
+      if (!activeMonth || !activePlan) return;
       void runMutation(() =>
         api.patchPlan(activePlan.id, {
+          monthId: activeMonth.id,
           tierId: activeTierId,
           titleOverride: nextTitle,
         }),
       );
     },
-    [activePlan, activeTierId, runMutation],
+    [activeMonth, activePlan, activeTierId, runMutation],
   );
 
   const handleCopyShareLink = useCallback(async () => {
     if (!workbook) return;
     try {
       let shareUrl = window.location.origin + window.location.pathname;
-      if (storageMode === 'local') {
+      if (connection.mode === 'server') {
+        if (connection.apiBase && connection.apiBase !== window.location.origin) {
+          shareUrl += `?api=${encodeURIComponent(connection.apiBase)}`;
+        }
+      } else {
         const hash = await encodeShareHash(workbook);
         shareUrl += hash;
       }
       await navigator.clipboard.writeText(shareUrl);
       showToast(
-        storageMode === 'server'
-          ? '实时协作链接已复制，发给任何人打开即可共同编辑'
-          : '已复制带完整数据的分享链接，对方打开即可同步您的最新编辑',
+        connection.mode === 'server'
+          ? '云端协作链接已复制，发给任何人打开即可实时查看和共同编辑'
+          : '已复制带完整数据的分享链接（注：纯静态模式发给他人需通过此链接导入，建议接入免费云端）',
       );
     } catch {
       showToast('浏览器未授权剪贴板，请直接复制地址栏链接');
     }
-  }, [workbook, storageMode, showToast]);
+  }, [workbook, connection, showToast]);
 
   const handleAddRow = useCallback(
     async (rowType: RowType) => {
-      const res = await runMutation(() => api.addRow({ rowType }));
+      if (!activeMonth) return;
+      const res = await runMutation(() =>
+        api.addRow({ monthId: activeMonth.id, rowType }),
+      );
       if (res) {
         showToast(rowType === 'weekend' ? '已新增周末理财行' : '已新增交易日行');
       }
     },
-    [runMutation, showToast],
+    [activeMonth, runMutation, showToast],
   );
 
   const handleDeleteRow = useCallback(
     (rowId: string, dateLabel: string) => {
-      if (!window.confirm(`确定删除「${dateLabel}」这一行吗？所有方案均会同步删除该日期（可在历史记录中恢复）。`)) {
+      if (!activeMonth) return;
+      if (
+        !window.confirm(
+          `确定删除 ${activeMonth.monthLabel}「${dateLabel}」这一行吗？当月所有方案均会同步删除该日期（可在历史记录中恢复）。`,
+        )
+      ) {
         return;
       }
-      void runMutation(() => api.deleteRow(rowId));
+      void runMutation(() => api.deleteRow(rowId, activeMonth.id));
     },
-    [runMutation],
+    [activeMonth, runMutation],
   );
 
   const handleAddPlan = useCallback(
@@ -304,23 +506,86 @@ export function App() {
       promoterReward: number;
       partnerReward: number;
     }) => {
-      const res = await runMutation(() => api.addPlan(payload));
+      if (!activeMonth) return;
+      const res = await runMutation(() =>
+        api.addPlan({ ...payload, monthId: activeMonth.id }),
+      );
       if (res?.createdPlanId) {
         setActivePlanId(res.createdPlanId);
-        showToast('已创建新本金方案并自动算出全部三档收益');
+        showToast(`已为 ${activeMonth.monthLabel} 创建新本金方案并算出全部三档收益`);
       }
     },
-    [runMutation, showToast],
+    [activeMonth, runMutation, showToast],
   );
 
   const handleDeletePlan = useCallback(
     (planId: string, planName: string) => {
-      if (!window.confirm(`确定删除自定义方案「${planName}」吗？（可在历史记录中恢复）`)) {
+      if (!activeMonth) return;
+      if (
+        !window.confirm(
+          `确定删除 ${activeMonth.monthLabel} 自定义方案「${planName}」吗？（可在历史记录中恢复）`,
+        )
+      ) {
         return;
       }
-      void runMutation(() => api.deletePlan(planId));
+      void runMutation(() => api.deletePlan(planId, activeMonth.id));
+    },
+    [activeMonth, runMutation],
+  );
+
+  const handleAddMonth = useCallback(
+    async (payload: {
+      year: number;
+      month: number;
+      monthLabel?: string;
+      startMode: MonthStartMode;
+      carryoverFromMonthId?: string;
+      includeLeverage: boolean;
+      copyPlansFromMonthId?: string;
+    }) => {
+      const res = await runMutation(() => api.addMonth(payload));
+      if (res?.createdMonthId) {
+        handleSelectMonth(res.createdMonthId);
+        showToast(`已创建 ${payload.year}年${payload.month}月 独立表格，统计与截图已完全隔离`);
+      }
+    },
+    [runMutation, handleSelectMonth, showToast],
+  );
+
+  const handleDeleteMonth = useCallback(
+    (monthId: string, monthLabel: string) => {
+      if (
+        !window.confirm(
+          `确定删除「${monthLabel}」整月表格吗？（可在历史记录中一键恢复）`,
+        )
+      ) {
+        return;
+      }
+      void runMutation(() => api.deleteMonth(monthId));
     },
     [runMutation],
+  );
+
+  const handleToggleMonthLeverage = useCallback(
+    (enabled: boolean) => {
+      if (!activeMonth) return;
+      const confirmMsg = enabled
+        ? `确定为「${activeMonth.monthLabel}」所有方案应用首日 2 倍增配 + 第 6 天收回增配模板吗？`
+        : `确定将「${activeMonth.monthLabel}」所有方案切换为纯本金独立起算（清空首日/第6天增配备注）吗？`;
+      if (!window.confirm(confirmMsg)) return;
+      void runMutation(() =>
+        api.updateMonth(activeMonth.id, { includeLeverage: enabled }),
+      ).then((res) => {
+        if (res) {
+          showToast(
+            enabled
+              ? `${activeMonth.monthLabel} 已切换为首日 2 倍增配模板`
+              : `${activeMonth.monthLabel} 已切换为纯本金起算（无增配）`,
+          );
+        }
+      });
+    },
+    [activeMonth, runMutation, showToast],
   );
 
   const handleUndo = useCallback(async () => {
@@ -355,35 +620,79 @@ export function App() {
   );
 
   const handleResetSeed = useCallback(async () => {
-    if (!window.confirm('确定恢复为初始 11 月 6 套预置数据吗？当前状态仍会保存在历史记录中可随时回滚。')) {
+    if (
+      !window.confirm(
+        '确定恢复为初始 11 月与 12 月预置数据吗？当前状态仍会保存在历史记录中可随时回滚。',
+      )
+    ) {
       return;
     }
     const res = await runMutation(() => api.resetWorkbook());
     if (res) {
-      showToast('已恢复默认 11 月 6 套预置数据');
+      showToast('已恢复默认 11 月与 12 月预置数据');
     }
   }, [runMutation, showToast]);
 
   const handleExportPng = useCallback(async () => {
-    if (!cardRef.current || !activeSheet || !activePlan) return;
+    if (!cardRef.current || !activeSheet || !activePlan || !activeMonth) return;
     setExportingPng(true);
     try {
-      const fileBase = `${activePlan.name}-${activeSheet.meta.label}-${activeSheet.meta.sessionCount}期`;
-      await exportSheetToPng(cardRef.current, fileBase);
-      showToast('高清长图 (PNG) 已生成下载');
+      const fileBase = `${activeMonth.monthLabel}-${activePlan.name}-${activeSheet.meta.label}-${activeSheet.meta.sessionCount}期`;
+      await exportSheetToPng(cardRef.current, fileBase, {
+        hideBlankRows: hideBlankOnQuickExport,
+      });
+      showToast(
+        hideBlankOnQuickExport && activeSheet.summary.filledDays > 0
+          ? `${activeMonth.monthLabel} 高清表格长图已生成（已自动隐藏未录入空行）`
+          : `${activeMonth.monthLabel} 高清表格长图 (PNG) 已生成下载`,
+      );
     } catch {
       showToast('导出图片失败，请稍后重试');
     } finally {
       setExportingPng(false);
     }
-  }, [activeSheet, activePlan, showToast]);
+  }, [activeSheet, activePlan, activeMonth, hideBlankOnQuickExport, showToast]);
 
   const handleExportExcel = useCallback(async () => {
-    if (!activeSheet || !activePlan) return;
-    const fileBase = `${activePlan.name}-${activeSheet.meta.label}-${activeSheet.meta.sessionCount}期`;
+    if (!activeSheet || !activePlan || !activeMonth) return;
+    const fileBase = `${activeMonth.monthLabel}-${activePlan.name}-${activeSheet.meta.label}-${activeSheet.meta.sessionCount}期`;
     await exportSheetToExcel(activeSheet, fileBase);
-    showToast('Excel (.xlsx) 文件已导出');
-  }, [activeSheet, activePlan, showToast]);
+    showToast(`${activeMonth.monthLabel} Excel (.xlsx) 文件已导出`);
+  }, [activeSheet, activePlan, activeMonth, showToast]);
+
+  const handleExportBackupJson = useCallback(() => {
+    if (!workbook) return;
+    const dateTag = new Date().toISOString().slice(0, 10);
+    exportWorkbookToJsonFile(workbook, `贵金属收益表全量备份-${dateTag}`);
+    showToast('已导出全量 JSON 数据备份文件（包含全部月份与自定义方案）');
+  }, [workbook, showToast]);
+
+  const handleImportBackupJson = useCallback(
+    (file: File) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = parseBackupJsonText(String(reader.result || ''));
+          if (
+            !window.confirm(
+              `确认从「${file.name}」恢复数据吗？当前数据会保留在历史记录中可随时回滚。`,
+            )
+          ) {
+            return;
+          }
+          void runMutation(() => api.putSnapshot(parsed, `导入备份 ${file.name}`)).then((res) => {
+            if (res) {
+              showToast(`已从 ${file.name} 恢复全部月份数据`);
+            }
+          });
+        } catch (err) {
+          showToast(err instanceof Error ? err.message : '备份文件解析失败');
+        }
+      };
+      reader.readAsText(file);
+    },
+    [runMutation, showToast],
+  );
 
   const handleToggleTableAlign = useCallback(() => {
     setTableAlign((prev) => {
@@ -397,6 +706,30 @@ export function App() {
     });
   }, []);
 
+  const handleToggleHideBlankOnQuickExport = useCallback(() => {
+    setHideBlankOnQuickExport((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(HIDE_BLANK_EXPORT_PREF_KEY, String(next));
+      } catch {
+        // ignore
+      }
+      showToast(
+        next
+          ? '快速截图已开启：自动隐藏当月未录入空行，图片更紧凑'
+          : '快速截图已关闭空行隐藏：将导出当月全部日期行',
+      );
+      return next;
+    });
+  }, [showToast]);
+
+  const handleInvalidRateInput = useCallback(
+    (raw: string) => {
+      showToast(`无法识别涨幅「${raw}」，请输入数字如 0.76 或 亏损补0.5%`);
+    },
+    [showToast],
+  );
+
   if (loadError) {
     return (
       <div className="loading-screen">
@@ -408,7 +741,7 @@ export function App() {
     );
   }
 
-  if (!workbook || !activePlan || !activeSheet) {
+  if (!workbook || !activeMonth || !activePlan || !activeSheet) {
     return (
       <div className="loading-screen">
         <p>正在加载在线协同收益表…</p>
@@ -421,12 +754,15 @@ export function App() {
       <>
         <ClientReportView
           workbook={workbook}
+          months={months}
+          activeMonth={activeMonth}
           activePlan={activePlan}
           activeTierId={activeTierId}
           activeSheet={activeSheet}
           numberFormat={numberFormat}
           tableAlign={tableAlign}
           onToggleTableAlign={handleToggleTableAlign}
+          onSelectMonth={handleSelectMonth}
           onSelectPlan={setActivePlanId}
           onSelectTier={setActiveTierId}
           onBackToEdit={() => setViewMode('edit')}
@@ -442,13 +778,17 @@ export function App() {
     );
   }
 
+  const firstDateLabel = activeMonth.marketRows[0]?.dateLabel || `${activeMonth.month}月1日`;
+  const sixthDateLabel = activeMonth.marketRows[5]?.dateLabel || `${activeMonth.month}月6日`;
+
   return (
     <main className="app-shell">
       <div className="sheet-card" ref={cardRef}>
         <TopHeader
           title={activeSheet.title}
           onTitleChange={handleTitleChange}
-          storageMode={storageMode}
+          storageMode={connection.mode}
+          storageError={connection.localWriteError}
           connected={connected}
           saving={saving}
           onlineCount={onlineCount}
@@ -464,24 +804,37 @@ export function App() {
           onToggleTableAlign={handleToggleTableAlign}
           compactRows={compactRows}
           onToggleCompactRows={() => setCompactRows((c) => !c)}
+          hideBlankOnQuickExport={hideBlankOnQuickExport}
+          onToggleHideBlankOnQuickExport={handleToggleHideBlankOnQuickExport}
           roundingMode={workbook.roundingMode}
           onChangeRoundingMode={handleChangeRoundingMode}
           onOpenReportView={() => setViewMode('report')}
+          onOpenCloudConfig={() => setCloudModalOpen(true)}
           onCopyShareLink={() => void handleCopyShareLink()}
           onOpenHistory={() => setHistoryOpen(true)}
           onExportPng={handleExportPng}
           onExportExcel={() => void handleExportExcel()}
+          onExportBackupJson={handleExportBackupJson}
+          onImportBackupJson={handleImportBackupJson}
           onResetSeed={handleResetSeed}
           exportingPng={exportingPng}
         />
 
         <ControlStrip
-          plans={workbook.plans}
+          months={months}
+          activeMonth={activeMonth}
+          monthFilledCounts={monthFilledCounts}
+          plans={activeMonth.plans}
           activePlanId={activePlan.id}
           activeTierId={activeTierId}
           tierLatestPositions={tierLatestPositions}
           summary={activeSheet.summary}
           numberFormat={numberFormat}
+          hasMonthLeverageTemplate={hasMonthLeverageTemplate}
+          onSelectMonth={handleSelectMonth}
+          onOpenAddMonth={() => setAddMonthOpen(true)}
+          onDeleteMonth={handleDeleteMonth}
+          onToggleMonthLeverage={handleToggleMonthLeverage}
           onSelectPlan={setActivePlanId}
           onSelectTier={setActiveTierId}
           onOpenAddPlan={() => setAddPlanOpen(true)}
@@ -500,6 +853,7 @@ export function App() {
           onSaveRemark={handleSaveRemark}
           onAddRow={handleAddRow}
           onDeleteRow={handleDeleteRow}
+          onInvalidInput={handleInvalidRateInput}
         />
       </div>
 
@@ -513,8 +867,32 @@ export function App() {
 
       {addPlanOpen && (
         <AddPlanModal
+          monthLabel={activeMonth.monthLabel}
+          firstDateLabel={firstDateLabel}
+          sixthDateLabel={sixthDateLabel}
           onClose={() => setAddPlanOpen(false)}
           onCreate={handleAddPlan}
+        />
+      )}
+
+      {addMonthOpen && (
+        <AddMonthModal
+          existingMonths={months}
+          activeMonthId={activeMonth.id}
+          onClose={() => setAddMonthOpen(false)}
+          onCreate={handleAddMonth}
+        />
+      )}
+
+      {cloudModalOpen && (
+        <CloudConfigModal
+          connection={connection}
+          onClose={() => setCloudModalOpen(false)}
+          onConnected={() => {
+            setConnectionEpoch((n) => n + 1);
+            showToast('已更新云端同步地址，正在连接并拉取最新数据…');
+          }}
+          onNotify={showToast}
         />
       )}
 

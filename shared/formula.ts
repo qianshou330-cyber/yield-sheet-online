@@ -1,3 +1,4 @@
+import { resolveMonthSheet } from './seedData.ts';
 import {
   TIER_METAS,
   type ComputedRowResult,
@@ -38,31 +39,55 @@ export function buildDefaultSheetTitle(
   return `${workbook.brandPrefix}${plan.basePrincipal}本金${workbook.monthLabel}收益情况【${meta.label}】${meta.badge}`;
 }
 
-export function computeTierSheet(
+function computeTierSheetInternal(
   workbook: WorkbookState,
   planId: string,
   tierId: TierId,
+  monthId: string | undefined,
+  visitedMonths: Set<string>,
 ): ComputedTierSheet {
-  const plan = workbook.plans.find((p) => p.id === planId) ?? workbook.plans[0];
+  const month = resolveMonthSheet(workbook, monthId);
+  const plan = month.plans.find((p) => p.id === planId) ?? month.plans[0];
   const meta = TIER_METAS[tierId];
   const tierConfig = plan.tiers[tierId] ?? { rowNotes: {} };
   const roundingMode = workbook.roundingMode;
 
+  let openingPrincipal = exactCent(plan.basePrincipal);
+  if (
+    month.startMode === 'carryover' &&
+    month.carryoverFromMonthId &&
+    !visitedMonths.has(month.carryoverFromMonthId)
+  ) {
+    visitedMonths.add(month.id);
+    const prevSheet = computeTierSheetInternal(
+      workbook,
+      plan.id,
+      tierId,
+      month.carryoverFromMonthId,
+      visitedMonths,
+    );
+    openingPrincipal = exactCent(prevSheet.summary.latestPosition);
+  }
+
   const title =
     tierConfig.titleOverride && tierConfig.titleOverride.trim().length > 0
       ? tierConfig.titleOverride
-      : buildDefaultSheetTitle(workbook, plan, tierId);
+      : buildDefaultSheetTitle(
+          { brandPrefix: workbook.brandPrefix, monthLabel: month.monthLabel },
+          plan,
+          tierId,
+        );
 
   const rows: ComputedRowResult[] = [];
-  let prevEndPosition = exactCent(plan.basePrincipal);
+  let prevEndPosition = openingPrincipal;
   let totalProfit = 0;
   let filledDays = 0;
   let netCapitalAdjusted = 0;
-  let latestFilledPosition = exactCent(plan.basePrincipal);
-  let initialStartPosition = exactCent(plan.basePrincipal);
+  let latestFilledPosition = openingPrincipal;
+  let initialStartPosition = openingPrincipal;
 
-  for (let i = 0; i < workbook.marketRows.length; i += 1) {
-    const market = workbook.marketRows[i];
+  for (let i = 0; i < month.marketRows.length; i += 1) {
+    const market = month.marketRows[i];
     const note = tierConfig.rowNotes[market.id] ?? {};
     const openingAdjustment = exactCent(note.openingAdjustment ?? 0);
     const closingAdjustment = exactCent(note.closingAdjustment ?? 0);
@@ -186,12 +211,14 @@ export function computeTierSheet(
     prevEndPosition = endPosition;
   }
 
-  const basePrincipal = exactCent(plan.basePrincipal);
+  const basePrincipal = openingPrincipal;
   const totalReturnRate =
     basePrincipal > 0 ? Math.round((totalProfit / basePrincipal) * 10000) / 100 : 0;
   const avgDailyProfit = filledDays > 0 ? exactCent(totalProfit / filledDays) : 0;
 
   return {
+    monthId: month.id,
+    monthLabel: month.monthLabel,
     planId: plan.id,
     tierId,
     meta,
@@ -209,4 +236,22 @@ export function computeTierSheet(
       avgDailyProfit,
     },
   };
+}
+
+export function computeTierSheet(
+  workbook: WorkbookState,
+  planId: string,
+  tierId: TierId,
+  monthId?: string,
+): ComputedTierSheet {
+  return computeTierSheetInternal(workbook, planId, tierId, monthId, new Set());
+}
+
+export function computeMonthTierSheet(
+  workbook: WorkbookState,
+  monthId: string,
+  planId: string,
+  tierId: TierId,
+): ComputedTierSheet {
+  return computeTierSheetInternal(workbook, planId, tierId, monthId, new Set());
 }

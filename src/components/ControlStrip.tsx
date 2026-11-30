@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Pencil, Plus, X } from 'lucide-react';
+import { CalendarDays, Pencil, Plus, Sparkles, X } from 'lucide-react';
 import {
   TIER_METAS,
   TIER_ORDER,
   type ComputedSheetSummary,
+  type MonthSheet,
   type NumberFormatMode,
   type PrincipalPlan,
   type TierId,
@@ -11,12 +12,20 @@ import {
 import { formatMoney, formatSignedMoney } from '../utils/format.ts';
 
 interface ControlStripProps {
+  months: MonthSheet[];
+  activeMonth: MonthSheet;
+  monthFilledCounts: Record<string, { filled: number; total: number }>;
   plans: PrincipalPlan[];
   activePlanId: string;
   activeTierId: TierId;
   tierLatestPositions: Record<TierId, number>;
   summary: ComputedSheetSummary;
   numberFormat: NumberFormatMode;
+  hasMonthLeverageTemplate: boolean;
+  onSelectMonth: (monthId: string) => void;
+  onOpenAddMonth: () => void;
+  onDeleteMonth: (monthId: string, monthLabel: string) => void;
+  onToggleMonthLeverage: (enabled: boolean) => void;
   onSelectPlan: (planId: string) => void;
   onSelectTier: (tierId: TierId) => void;
   onOpenAddPlan: () => void;
@@ -25,12 +34,20 @@ interface ControlStripProps {
 }
 
 export function ControlStrip({
+  months,
+  activeMonth,
+  monthFilledCounts,
   plans,
   activePlanId,
   activeTierId,
   tierLatestPositions,
   summary,
   numberFormat,
+  hasMonthLeverageTemplate,
+  onSelectMonth,
+  onOpenAddMonth,
+  onDeleteMonth,
+  onToggleMonthLeverage,
   onSelectPlan,
   onSelectTier,
   onOpenAddPlan,
@@ -42,7 +59,7 @@ export function ControlStrip({
 
   useEffect(() => {
     setDraftPrincipal(String(summary.basePrincipal));
-  }, [summary.basePrincipal, activePlanId]);
+  }, [summary.basePrincipal, activePlanId, activeMonth.id]);
 
   const commitPrincipal = () => {
     setEditingPrincipal(false);
@@ -55,8 +72,104 @@ export function ControlStrip({
     }
   };
 
+  const isCarryover = activeMonth.startMode === 'carryover';
+
   return (
-    <section className="control-strip" aria-label="方案切换与核心收益指标">
+    <section className="control-strip" aria-label="月份切换、方案切换与核心收益指标">
+      {/* Row 1: Independent Month Switcher */}
+      <div className="month-bar hide-on-export">
+        <div className="switcher-group" role="tablist" aria-label="统计月份">
+          <span className="switcher-label">
+            <CalendarDays size={13} style={{ verticalAlign: '-2px', marginRight: 4 }} />
+            统计月份
+          </span>
+          {months.map((m) => {
+            const isActive = m.id === activeMonth.id;
+            const counts = monthFilledCounts[m.id] ?? {
+              filled: 0,
+              total: m.marketRows.length,
+            };
+            const isBuiltin = m.id === '2026-11' || m.id === '2026-12';
+            return (
+              <div
+                key={m.id}
+                role="tab"
+                id={`month-tab-${m.id}`}
+                aria-selected={isActive}
+                tabIndex={0}
+                className={`month-pill ${isActive ? 'active' : ''}`}
+                onClick={() => onSelectMonth(m.id)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onSelectMonth(m.id);
+                  }
+                }}
+              >
+                <span>{m.monthLabel}</span>
+                <span className="month-pill-count tabular-nums">
+                  {counts.filled}/{counts.total}天
+                </span>
+                {!isBuiltin && months.length > 1 && (
+                  <button
+                    type="button"
+                    className="plan-pill-del"
+                    aria-label={`删除${m.monthLabel}`}
+                    title={`删除 ${m.year}年${m.month}月`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onDeleteMonth(m.id, m.monthLabel);
+                    }}
+                  >
+                    <X size={11} />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+          <button
+            type="button"
+            id="add-month-btn"
+            className="add-month-btn"
+            onClick={onOpenAddMonth}
+          >
+            <Plus size={13} />
+            <span>新增月份</span>
+          </button>
+        </div>
+
+        <div className="month-mode-actions">
+          {isCarryover ? (
+            <span
+              className="month-mode-tag"
+              title="本月首日起投仓位自动衔接上月底最新仓位，收益与截图仍仅统计本月"
+            >
+              承接上月底仓位滚存
+            </span>
+          ) : (
+            <button
+              type="button"
+              id="toggle-month-leverage-btn"
+              className={`month-leverage-btn ${hasMonthLeverageTemplate ? 'active' : ''}`}
+              onClick={() => onToggleMonthLeverage(!hasMonthLeverageTemplate)}
+              title={
+                hasMonthLeverageTemplate
+                  ? '当前本月套用首日2倍增配+第6天收回增配模板，点击可一键切换为纯本金无增配'
+                  : '当前本月为纯本金独立起算，点击可一键套用首日2倍增配+第6天收回增配模板'
+              }
+            >
+              <Sparkles size={12} />
+              <span>
+                {hasMonthLeverageTemplate
+                  ? `${activeMonth.monthLabel}：首日2倍增配模板`
+                  : `${activeMonth.monthLabel}：纯本金无增配`}
+              </span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Row 2: Principal Plan & Tier Switcher */}
       <div className="switcher-row hide-on-export">
         <div className="switcher-group" role="tablist" aria-label="本金方案">
           <span className="switcher-label">本金方案</span>
@@ -131,11 +244,14 @@ export function ControlStrip({
         </div>
       </div>
 
+      {/* Row 3: Per-Month KPI Summary Strip */}
       <div className="kpi-strip">
         <div className="kpi-items">
           <div className="kpi-item">
-            <span className="kpi-label">初始本金</span>
-            {editingPrincipal ? (
+            <span className="kpi-label">
+              {isCarryover ? '月初承接仓位' : '初始本金'}
+            </span>
+            {editingPrincipal && !isCarryover ? (
               <input
                 id="principal-inline-input"
                 className="kpi-inline-input tabular-nums"
@@ -152,12 +268,16 @@ export function ControlStrip({
                   }
                 }}
               />
+            ) : isCarryover ? (
+              <span className="kpi-value tabular-nums">
+                {formatMoney(summary.basePrincipal, numberFormat)}
+              </span>
             ) : (
               <button
                 type="button"
                 id="principal-edit-btn"
                 className="kpi-editable-btn tabular-nums"
-                title="点击修改本金，全表 30 天收益与仓位自动联动重算"
+                title={`点击修改 ${activeMonth.monthLabel} 初始本金，当月收益与仓位自动联动重算`}
                 onClick={() => {
                   setDraftPrincipal(String(summary.basePrincipal));
                   setEditingPrincipal(true);
@@ -177,14 +297,14 @@ export function ControlStrip({
           </div>
 
           <div className="kpi-item">
-            <span className="kpi-label">累计总收益</span>
+            <span className="kpi-label">{activeMonth.monthLabel}累计收益</span>
             <span className="kpi-value profit tabular-nums" data-testid="kpi-total-profit">
               {formatSignedMoney(summary.totalProfit, numberFormat)}
             </span>
           </div>
 
           <div className="kpi-item">
-            <span className="kpi-label">累计本金收益率</span>
+            <span className="kpi-label">{activeMonth.monthLabel}收益率</span>
             <span className="kpi-value gold tabular-nums">
               {summary.totalReturnRate >= 0 ? '+' : ''}
               {summary.totalReturnRate.toFixed(2)}%

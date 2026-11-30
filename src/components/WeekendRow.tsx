@@ -12,6 +12,7 @@ interface WeekendRowCellProps {
     weekendBonusLossComp?: boolean;
     weekendFinanceRate?: number | null;
   }) => void;
+  onInvalidInput?: (raw: string) => void;
 }
 
 export function WeekendRowCell({
@@ -19,10 +20,12 @@ export function WeekendRowCell({
   colSpan,
   hasWeekendBonus,
   onUpdateWeekend,
+  onInvalidInput,
 }: WeekendRowCellProps) {
   const [editingField, setEditingField] = useState<'bonus' | 'finance' | null>(null);
   const [draft, setDraft] = useState('');
   const [lossCompDraft, setLossCompDraft] = useState(row.weekendBonusLossComp);
+  const committedRef = useRef(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -30,6 +33,7 @@ export function WeekendRowCell({
   }, [row.weekendBonusLossComp]);
 
   const startEdit = (field: 'bonus' | 'finance') => {
+    committedRef.current = false;
     setEditingField(field);
     if (field === 'bonus') {
       setDraft(row.weekendBonusRate === null ? '' : String(row.weekendBonusRate));
@@ -40,6 +44,8 @@ export function WeekendRowCell({
   };
 
   const commit = (shouldSave: boolean) => {
+    if (committedRef.current) return;
+    committedRef.current = true;
     const field = editingField;
     setEditingField(null);
     if (!shouldSave || !field) return;
@@ -47,15 +53,26 @@ export function WeekendRowCell({
     if (field === 'bonus') {
       const parsed = parseRateInput(draft, lossCompDraft);
       if (parsed.valid) {
-        onUpdateWeekend({
-          weekendBonusRate: parsed.rate,
-          weekendBonusLossComp: parsed.isLossComp,
-        });
+        if (
+          parsed.rate !== row.weekendBonusRate ||
+          parsed.isLossComp !== row.weekendBonusLossComp
+        ) {
+          onUpdateWeekend({
+            weekendBonusRate: parsed.rate,
+            weekendBonusLossComp: parsed.isLossComp,
+          });
+        }
+      } else {
+        onInvalidInput?.(draft);
       }
     } else {
       const parsed = parseRateInput(draft, false);
       if (parsed.valid) {
-        onUpdateWeekend({ weekendFinanceRate: parsed.rate });
+        if (parsed.rate !== row.weekendFinanceRate) {
+          onUpdateWeekend({ weekendFinanceRate: parsed.rate });
+        }
+      } else {
+        onInvalidInput?.(draft);
       }
     }
   };

@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Check,
   ChevronDown,
+  Cloud,
   Download,
+  FileJson,
   FileSpreadsheet,
   History,
   Image as ImageIcon,
@@ -13,6 +15,7 @@ import {
   Share2,
   Table2,
   Undo2,
+  Upload,
 } from 'lucide-react';
 import type { NumberFormatMode, RoundingMode, TableAlignMode } from '../../shared/types.ts';
 import type { StorageMode } from '../api/client.ts';
@@ -22,6 +25,7 @@ interface TopHeaderProps {
   title: string;
   onTitleChange: (nextTitle: string) => void;
   storageMode: StorageMode;
+  storageError: string | null;
   connected: boolean;
   saving: boolean;
   onlineCount: number;
@@ -35,13 +39,18 @@ interface TopHeaderProps {
   onToggleTableAlign: () => void;
   compactRows: boolean;
   onToggleCompactRows: () => void;
+  hideBlankOnQuickExport: boolean;
+  onToggleHideBlankOnQuickExport: () => void;
   roundingMode: RoundingMode;
   onChangeRoundingMode: (mode: RoundingMode) => void;
   onOpenReportView: () => void;
+  onOpenCloudConfig: () => void;
   onCopyShareLink: () => void;
   onOpenHistory: () => void;
   onExportPng: () => void;
   onExportExcel: () => void;
+  onExportBackupJson: () => void;
+  onImportBackupJson: (file: File) => void;
   onResetSeed: () => void;
   exportingPng: boolean;
 }
@@ -50,6 +59,7 @@ export function TopHeader({
   title,
   onTitleChange,
   storageMode,
+  storageError,
   connected,
   saving,
   onlineCount,
@@ -63,13 +73,18 @@ export function TopHeader({
   onToggleTableAlign,
   compactRows,
   onToggleCompactRows,
+  hideBlankOnQuickExport,
+  onToggleHideBlankOnQuickExport,
   roundingMode,
   onChangeRoundingMode,
   onOpenReportView,
+  onOpenCloudConfig,
   onCopyShareLink,
   onOpenHistory,
   onExportPng,
   onExportExcel,
+  onExportBackupJson,
+  onImportBackupJson,
   onResetSeed,
   exportingPng,
 }: TopHeaderProps) {
@@ -77,6 +92,7 @@ export function TopHeader({
   const [draftTitle, setDraftTitle] = useState(title);
   const [openMenu, setOpenMenu] = useState<'export' | 'settings' | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setDraftTitle(title);
@@ -101,13 +117,32 @@ export function TopHeader({
     }
   };
 
-  const syncLabel = saving
-    ? '保存中…'
-    : storageMode === 'local'
-      ? '在线独立版 · 自动保存'
-      : connected
-        ? `实时同步 · ${Math.max(1, onlineCount)} 人在线`
-        : '连接重连中…';
+  let syncLabel: string;
+  let syncDotClass = '';
+  let syncPillVariant = '';
+
+  if (saving) {
+    syncLabel = storageMode === 'server' ? '云端保存中…' : '保存中…';
+    syncDotClass = 'saving';
+  } else if (storageMode === 'server') {
+    if (connected) {
+      syncLabel = `云端自动保存 · ${Math.max(1, onlineCount)} 人在线`;
+      syncDotClass = '';
+      syncPillVariant = 'cloud-ok';
+    } else {
+      syncLabel = '云端重连中…';
+      syncDotClass = 'offline';
+      syncPillVariant = 'cloud-err';
+    }
+  } else if (storageError) {
+    syncLabel = '本地保存失败';
+    syncDotClass = 'offline';
+    syncPillVariant = 'cloud-err';
+  } else {
+    syncLabel = '仅本机暂存 · 未连云端';
+    syncDotClass = 'saving';
+    syncPillVariant = 'local-warn';
+  }
 
   return (
     <header className="top-header">
@@ -149,7 +184,7 @@ export function TopHeader({
             </button>
           )}
           <p className="header-subtitle">
-            <span>共享每日行情 · 改一处 6 表自动复利重算 · 单击单元格直接编辑</span>
+            <span>按月独立统计与截图 · 改一处 6 表自动复利重算 · 单击单元格直接编辑</span>
             {updatedAt && (
               <span className="tabular-nums">
                 版本 v{version} · 更新于 {formatTimeClock(updatedAt)}
@@ -160,28 +195,43 @@ export function TopHeader({
       </div>
 
       <div className="header-actions hide-on-export" ref={menuRef}>
-        <div
-          className="sync-pill"
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".json,application/json"
+          style={{ display: 'none' }}
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) {
+              onImportBackupJson(file);
+            }
+            e.target.value = '';
+          }}
+        />
+
+        <button
+          type="button"
+          id="sync-status-btn"
+          className={`sync-pill sync-pill-btn ${syncPillVariant}`}
           role="status"
           aria-live="polite"
+          onClick={onOpenCloudConfig}
           title={
             storageMode === 'server'
-              ? '多人打开同一链接可直接编辑并实时同步'
-              : '纯静态在线模式：数据保存在本机，可点击「分享」生成带数据链接发给他人'
+              ? '已连接云端数据库：全员实时同步并持久保存，点击查看或修改云端地址'
+              : '当前未连云端，数据仅保存在本机浏览器！点击配置免费云端数据库实现跨设备自动保存'
           }
         >
-          <span
-            className={`sync-dot ${saving ? 'saving' : connected ? '' : 'offline'}`}
-          />
+          <span className={`sync-dot ${syncDotClass}`} />
           <span>{syncLabel}</span>
-        </div>
+        </button>
 
         <button
           type="button"
           id="open-report-view-btn"
           className="header-btn header-btn-gold"
           onClick={onOpenReportView}
-          title="切换至纯白金私募月报模式，带复利走势图、三档对比，一键导出发客户的超清长图或手机竖版战报"
+          title="切换至纯白金私募月报模式，按当前月份单独统计与导出高清长图或手机竖版战报"
         >
           <Presentation size={14} />
           <span>客户汇报视图</span>
@@ -193,8 +243,8 @@ export function TopHeader({
           onClick={onCopyShareLink}
           title={
             storageMode === 'server'
-              ? '复制当前协作链接发给同事或团队直接打开编辑'
-              : '将当前编辑好的全部数据打包进分享链接并复制，发给他人打开即同步'
+              ? '复制当前云端协作链接发给同事或客户直接打开查看/编辑'
+              : '将当前编辑好的全部数据打包进分享链接并复制，发给他人打开即导入'
           }
         >
           <Share2 size={14} />
@@ -247,7 +297,7 @@ export function TopHeader({
               >
                 <span className="dropdown-item-left">
                   <Presentation size={15} />
-                  <span>客户月报 / 手机战报图</span>
+                  <span>当月客户月报 / 手机战报图</span>
                 </span>
               </button>
               <button
@@ -261,7 +311,7 @@ export function TopHeader({
               >
                 <span className="dropdown-item-left">
                   <ImageIcon size={15} />
-                  <span>快速导出当前表格 (PNG)</span>
+                  <span>快速导出当月表格 (PNG)</span>
                 </span>
               </button>
               <button
@@ -275,7 +325,7 @@ export function TopHeader({
               >
                 <span className="dropdown-item-left">
                   <FileSpreadsheet size={15} />
-                  <span>导出 Excel (.xlsx)</span>
+                  <span>导出当月 Excel (.xlsx)</span>
                 </span>
               </button>
             </div>
@@ -294,6 +344,30 @@ export function TopHeader({
           </button>
           {openMenu === 'settings' && (
             <div className="dropdown-menu" role="menu">
+              <button
+                type="button"
+                className="dropdown-item"
+                role="menuitem"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onOpenCloudConfig();
+                }}
+              >
+                <span className="dropdown-item-left">
+                  <Cloud size={14} />
+                  <span>云端自动保存设置</span>
+                </span>
+              </button>
+              <div className="dropdown-divider" />
+              <button
+                type="button"
+                className="dropdown-item"
+                role="menuitem"
+                onClick={onToggleHideBlankOnQuickExport}
+              >
+                <span>快速截图隐藏未录入空行</span>
+                {hideBlankOnQuickExport && <Check size={14} />}
+              </button>
               <button
                 type="button"
                 className="dropdown-item"
@@ -343,6 +417,35 @@ export function TopHeader({
               <div className="dropdown-divider" />
               <button
                 type="button"
+                className="dropdown-item"
+                role="menuitem"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onExportBackupJson();
+                }}
+              >
+                <span className="dropdown-item-left">
+                  <FileJson size={14} />
+                  <span>导出全部数据备份 (.json)</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                className="dropdown-item"
+                role="menuitem"
+                onClick={() => {
+                  setOpenMenu(null);
+                  fileInputRef.current?.click();
+                }}
+              >
+                <span className="dropdown-item-left">
+                  <Upload size={14} />
+                  <span>导入备份恢复 (.json)</span>
+                </span>
+              </button>
+              <div className="dropdown-divider" />
+              <button
+                type="button"
                 className="dropdown-item danger"
                 role="menuitem"
                 onClick={() => {
@@ -352,7 +455,7 @@ export function TopHeader({
               >
                 <span className="dropdown-item-left">
                   <RotateCcw size={14} />
-                  <span>恢复默认 11 月数据</span>
+                  <span>恢复默认 11 月与 12 月数据</span>
                 </span>
               </button>
             </div>

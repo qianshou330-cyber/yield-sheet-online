@@ -25,6 +25,7 @@ export function EditableTextCell({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
   const composingRef = useRef(false);
+  const committedRef = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -32,6 +33,8 @@ export function EditableTextCell({
   }, [value, editing]);
 
   const finish = (shouldSave: boolean, nav?: 'next' | 'prev' | 'down') => {
+    if (committedRef.current) return;
+    committedRef.current = true;
     setEditing(false);
     if (shouldSave) {
       const trimmed = draft.trim();
@@ -52,6 +55,7 @@ export function EditableTextCell({
         <input
           ref={inputRef}
           className="inline-input"
+          size={1}
           style={{ textAlign: align }}
           value={draft}
           list={listId}
@@ -90,12 +94,14 @@ export function EditableTextCell({
       aria-label={ariaLabel}
       className={`cell-inner cell-editable ${align === 'center' ? 'cell-center' : align === 'left' ? 'cell-left' : ''} ${className}`}
       onClick={() => {
+        committedRef.current = false;
         setDraft(value);
         setEditing(true);
       }}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
+          committedRef.current = false;
           setDraft(value);
           setEditing(true);
         }
@@ -115,6 +121,7 @@ interface EditableRateCellProps {
   isLossComp: boolean;
   ariaLabel: string;
   onCommit: (nextRate: number | null, nextLossComp: boolean) => void;
+  onInvalidInput?: (raw: string) => void;
   onNavigate?: (dir: 'next' | 'prev' | 'down') => void;
 }
 
@@ -123,12 +130,14 @@ export function EditableRateCell({
   isLossComp,
   ariaLabel,
   onCommit,
+  onInvalidInput,
   onNavigate,
 }: EditableRateCellProps) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(rate === null ? '' : String(rate));
   const [lossCompDraft, setLossCompDraft] = useState(isLossComp);
   const composingRef = useRef(false);
+  const committedRef = useRef(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -143,6 +152,8 @@ export function EditableRateCell({
     nav?: 'next' | 'prev' | 'down',
     overrideLossComp?: boolean,
   ) => {
+    if (committedRef.current) return;
+    committedRef.current = true;
     setEditing(false);
     if (shouldSave) {
       const parsed = parseRateInput(draft, overrideLossComp ?? lossCompDraft);
@@ -150,6 +161,10 @@ export function EditableRateCell({
         if (parsed.rate !== rate || parsed.isLossComp !== isLossComp) {
           onCommit(parsed.rate, parsed.isLossComp);
         }
+      } else {
+        setDraft(rate === null ? '' : String(rate));
+        setLossCompDraft(isLossComp);
+        onInvalidInput?.(draft);
       }
     } else {
       setDraft(rate === null ? '' : String(rate));
@@ -189,6 +204,7 @@ export function EditableRateCell({
           </button>
           <input
             className="inline-input inline-input-num"
+            size={1}
             value={draft}
             placeholder="0.75%"
             autoFocus
@@ -226,6 +242,7 @@ export function EditableRateCell({
       aria-label={ariaLabel}
       className="cell-inner cell-editable tabular-nums"
       onClick={() => {
+        committedRef.current = false;
         setDraft(rate === null ? '' : String(rate));
         setLossCompDraft(isLossComp);
         setEditing(true);
@@ -233,6 +250,7 @@ export function EditableRateCell({
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
+          committedRef.current = false;
           setDraft(rate === null ? '' : String(rate));
           setLossCompDraft(isLossComp);
           setEditing(true);

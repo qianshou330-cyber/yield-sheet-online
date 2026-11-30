@@ -3,6 +3,8 @@ export type RowType = 'trading' | 'weekend';
 export type RoundingMode = 'trunc' | 'round';
 export type NumberFormatMode = 'standard' | 'compact';
 export type TableAlignMode = 'center' | 'right';
+export type MonthStartMode = 'fresh' | 'carryover';
+export type RealtimeTransport = 'ws' | 'sse' | 'none';
 
 export interface TierMeta {
   id: TierId;
@@ -111,10 +113,24 @@ export interface PrincipalPlan {
   tiers: Record<TierId, TierPlanConfig>;
 }
 
+export interface MonthSheet {
+  id: string;
+  year: number;
+  month: number;
+  monthLabel: string;
+  startMode: MonthStartMode;
+  carryoverFromMonthId?: string;
+  marketRows: DailyMarketRow[];
+  plans: PrincipalPlan[];
+}
+
 export interface WorkbookState {
+  schemaVersion?: 2;
   brandPrefix: string;
   monthLabel: string;
   roundingMode: RoundingMode;
+  defaultMonthId?: string;
+  months?: MonthSheet[];
   marketRows: DailyMarketRow[];
   plans: PrincipalPlan[];
 }
@@ -159,12 +175,22 @@ export interface ComputedSheetSummary {
 }
 
 export interface ComputedTierSheet {
+  monthId: string;
+  monthLabel: string;
   planId: string;
   tierId: TierId;
   meta: TierMeta;
   title: string;
   rows: ComputedRowResult[];
   summary: ComputedSheetSummary;
+}
+
+export interface HealthResponse {
+  ok: boolean;
+  version: number;
+  onlineCount: number;
+  realtime?: RealtimeTransport;
+  storage?: string;
 }
 
 export interface WorkbookSnapshotResponse {
@@ -187,6 +213,7 @@ export interface SseUpdateEvent {
   updatedAt: string;
   summary: string;
   clientId?: string;
+  changedMonthId?: string;
   changedRowId?: string;
   changedPlanId?: string;
   changedTierId?: TierId;

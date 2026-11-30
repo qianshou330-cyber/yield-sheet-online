@@ -1,15 +1,25 @@
 import type { ComputedTierSheet } from '../../shared/types.ts';
 
+export interface ExportPngOptions {
+  fixedWidth?: number;
+  hideBlankRows?: boolean;
+}
+
 export async function exportElementToPng(
   targetEl: HTMLElement,
   fileNameBase: string,
-  fixedWidth?: number,
+  fixedWidthOrOptions?: number | ExportPngOptions,
 ): Promise<void> {
   const { toPng } = await import('html-to-image');
 
+  const options: ExportPngOptions =
+    typeof fixedWidthOrOptions === 'number'
+      ? { fixedWidth: fixedWidthOrOptions }
+      : fixedWidthOrOptions ?? {};
+
   const tableEl = targetEl.querySelector('.yield-table') as HTMLElement | null;
   const computedWidth =
-    fixedWidth ??
+    options.fixedWidth ??
     (tableEl
       ? Math.max(targetEl.scrollWidth, tableEl.scrollWidth + 56)
       : targetEl.scrollWidth);
@@ -17,6 +27,9 @@ export async function exportElementToPng(
   const prevWidth = targetEl.style.width;
   const prevMinWidth = targetEl.style.minWidth;
   targetEl.classList.add('export-capture-mode');
+  if (options.hideBlankRows) {
+    targetEl.classList.add('hide-blank-on-export');
+  }
   targetEl.style.width = `${computedWidth}px`;
   targetEl.style.minWidth = `${computedWidth}px`;
 
@@ -38,15 +51,18 @@ export async function exportElementToPng(
   } finally {
     targetEl.style.width = prevWidth;
     targetEl.style.minWidth = prevMinWidth;
-    targetEl.classList.remove('export-capture-mode');
+    targetEl.classList.remove('export-capture-mode', 'hide-blank-on-export');
   }
 }
 
 export async function exportSheetToPng(
   cardEl: HTMLElement,
   fileNameBase: string,
+  options?: { hideBlankRows?: boolean },
 ): Promise<void> {
-  return exportElementToPng(cardEl, fileNameBase);
+  return exportElementToPng(cardEl, fileNameBase, {
+    hideBlankRows: options?.hideBlankRows,
+  });
 }
 
 export async function exportSheetToExcel(
@@ -105,6 +121,7 @@ export async function exportSheetToExcel(
   ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: headers.length - 1 } }];
 
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, sheet.meta.label);
+  const safeSheetName = `${sheet.monthLabel}-${sheet.meta.label}`.slice(0, 31);
+  XLSX.utils.book_append_sheet(wb, ws, safeSheetName);
   XLSX.writeFile(wb, `${fileNameBase}.xlsx`);
 }

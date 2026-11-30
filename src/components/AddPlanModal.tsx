@@ -2,6 +2,9 @@ import { useState } from 'react';
 import { X } from 'lucide-react';
 
 interface AddPlanModalProps {
+  monthLabel: string;
+  firstDateLabel: string;
+  sixthDateLabel: string;
   onClose: () => void;
   onCreate: (payload: {
     name?: string;
@@ -12,7 +15,13 @@ interface AddPlanModalProps {
   }) => void;
 }
 
-export function AddPlanModal({ onClose, onCreate }: AddPlanModalProps) {
+export function AddPlanModal({
+  monthLabel,
+  firstDateLabel,
+  sixthDateLabel,
+  onClose,
+  onCreate,
+}: AddPlanModalProps) {
   const [principalText, setPrincipalText] = useState('20000');
   const [planName, setPlanName] = useState('');
   const [autoLeverage2x, setAutoLeverage2x] = useState(true);
@@ -59,7 +68,7 @@ export function AddPlanModal({ onClose, onCreate }: AddPlanModalProps) {
     >
       <div className="modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <h2 id="add-plan-modal-title">新增自定义本金方案</h2>
+          <h2 id="add-plan-modal-title">新增 {monthLabel} 自定义本金方案</h2>
           <button
             type="button"
             className="icon-close-btn"
@@ -73,7 +82,7 @@ export function AddPlanModal({ onClose, onCreate }: AddPlanModalProps) {
         <form onSubmit={handleSubmit}>
           <div className="modal-body">
             <div className="form-hint">
-              新方案会自动复用当前全部每日行情与涨幅，立即生成普通/推广/合伙人三档完整收益表。
+              新方案会自动复用「{monthLabel}」全部每日行情与涨幅，立即生成普通/推广/合伙人三档完整收益表。
             </div>
 
             <div className="form-field">
@@ -109,7 +118,7 @@ export function AddPlanModal({ onClose, onCreate }: AddPlanModalProps) {
                 onChange={(e) => setAutoLeverage2x(e.target.checked)}
               />
               <span>
-                自动预填 2 倍增配规则（11月1日 +{previewLeverage.toLocaleString('en-US')}，11月6日收回）
+                自动预填 2 倍增配规则（{firstDateLabel} +{previewLeverage.toLocaleString('en-US')}，{sixthDateLabel}收回）
               </span>
             </label>
 

@@ -143,17 +143,23 @@ button {
   flex-wrap: wrap;
 }
 
+.header-subtitle > span {
+  white-space: nowrap;
+}
+
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
 }
 
 .sync-pill {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 7px;
+  min-width: 158px;
   padding: 6px 11px;
   border-radius: 999px;
   background: rgba(15, 23, 42, 0.55);
@@ -161,6 +167,33 @@ button {
   font-size: 12px;
   color: #e2e8f0;
   white-space: nowrap;
+}
+
+.sync-pill-btn {
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease, transform 120ms ease;
+}
+
+.sync-pill-btn:hover {
+  background: rgba(15, 23, 42, 0.78);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+.sync-pill.local-warn {
+  background: rgba(180, 83, 9, 0.34);
+  border-color: rgba(251, 191, 36, 0.55);
+  color: #fef3c7;
+}
+
+.sync-pill.local-warn:hover {
+  background: rgba(180, 83, 9, 0.52);
+  border-color: rgba(251, 191, 36, 0.8);
+}
+
+.sync-pill.cloud-err {
+  background: rgba(185, 28, 28, 0.36);
+  border-color: rgba(248, 113, 113, 0.6);
+  color: #fee2e2;
 }
 
 .sync-dot {
@@ -276,10 +309,128 @@ button {
   margin: 5px 4px;
 }
 
-/* Control Strip: Dual-Axis Switcher + Compact KPI Bar */
+/* Control Strip: Month Bar + Dual-Axis Switcher + Compact KPI Bar */
 .control-strip {
   background: var(--bg-surface);
   border-bottom: 1px solid var(--border-default);
+}
+
+.month-bar {
+  padding: 10px 22px;
+  background: linear-gradient(90deg, #f8fafc 0%, #fffbeb 100%);
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.month-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-default);
+  background: #ffffff;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 150ms ease;
+}
+
+.month-pill:hover {
+  border-color: var(--brand-gold-500);
+  color: var(--brand-navy-900);
+}
+
+.month-pill.active {
+  background: linear-gradient(135deg, #c89b3c 0%, #b38427 100%);
+  border-color: #a6781f;
+  color: #0b1324;
+  box-shadow: 0 2px 8px rgba(180, 130, 35, 0.24);
+}
+
+.month-pill-count {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.08);
+  color: var(--text-muted);
+}
+
+.month-pill.active .month-pill-count {
+  background: rgba(11, 19, 36, 0.14);
+  color: #0b1324;
+}
+
+.add-month-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px dashed #64748b;
+  background: rgba(255, 255, 255, 0.8);
+  color: #334155;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 150ms ease;
+}
+
+.add-month-btn:hover {
+  background: #ffffff;
+  border-style: solid;
+  border-color: var(--brand-navy-900);
+  color: var(--brand-navy-900);
+}
+
+.month-mode-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.month-leverage-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-default);
+  background: #ffffff;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+  transition: all 150ms ease;
+}
+
+.month-leverage-btn:hover {
+  border-color: var(--brand-gold-500);
+  color: #92660d;
+}
+
+.month-leverage-btn.active {
+  background: #fef9e7;
+  border-color: rgba(200, 155, 60, 0.55);
+  color: #855a09;
+}
+
+.month-mode-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #eef2ff;
+  border: 1px solid #c7d2fe;
+  color: #3730a3;
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .switcher-row {
@@ -466,6 +617,7 @@ button {
   font-size: 12px;
   color: var(--text-muted);
   font-weight: 500;
+  white-space: nowrap;
 }
 
 .kpi-value {
@@ -547,10 +699,15 @@ button {
 
 .export-capture-mode .table-scroll-container {
   max-height: none !important;
+  min-height: 0 !important;
   overflow: visible !important;
 }
 
 .export-capture-mode .hide-on-export {
+  display: none !important;
+}
+
+.export-capture-mode.hide-blank-on-export tr.row-blank {
   display: none !important;
 }
 
@@ -915,13 +1072,15 @@ tr:hover .date-row-actions,
 
 /* Value Formatting */
 .col-asset {
-  min-width: 80px;
+  width: 102px;
+  min-width: 94px;
   color: var(--text-primary);
   font-weight: 500;
 }
 
 .col-rate {
-  min-width: 70px;
+  width: 96px;
+  min-width: 88px;
   color: var(--text-secondary);
   font-weight: 500;
 }
@@ -1441,6 +1600,11 @@ tr:hover .empty-hint {
     font-size: 14px;
   }
 
+  .month-bar {
+    padding: 8px 12px;
+    gap: 8px;
+  }
+
   .switcher-row {
     padding: 9px 12px;
     gap: 8px;
@@ -1516,4 +1680,139 @@ tr:hover .empty-hint {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* Cloud Sync & Add-Month Modals */
+.modal-card-wide {
+  max-width: 560px;
+}
+
+.cloud-status-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.cloud-status-banner strong {
+  display: block;
+  margin-bottom: 2px;
+}
+
+.cloud-status-banner p {
+  margin: 0;
+  opacity: 0.92;
+}
+
+.cloud-status-banner.ok {
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #065f46;
+}
+
+.cloud-status-banner.warn {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+}
+
+.cloud-status-banner.error {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+}
+
+.cloud-probe-msg {
+  font-size: 12.5px;
+  padding: 8px 11px;
+  border-radius: 8px;
+}
+
+.cloud-probe-msg.ok {
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+}
+
+.cloud-probe-msg.err {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+
+.cloud-guide-box {
+  background: #f8fafc;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 11px 13px;
+  font-size: 12.25px;
+  color: var(--text-secondary);
+}
+
+.cloud-guide-title {
+  font-weight: 650;
+  color: var(--text-primary);
+  margin-bottom: 6px;
+}
+
+.cloud-guide-steps {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  line-height: 1.55;
+}
+
+.cloud-guide-steps code,
+.form-sub-note code {
+  background: #e2e8f0;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 11.5px;
+  color: #0f172a;
+}
+
+.form-sub-note {
+  margin-top: 5px;
+  font-size: 11.75px;
+  color: var(--text-muted);
+}
+
+.month-calendar-preview {
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid var(--border-subtle);
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.radio-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.report-empty-table-row {
+  padding: 28px 16px;
+  text-align: center;
+  color: #64748b;
+  font-size: 13px;
+}
+
+@keyframes spinAnim {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spin-icon {
+  animation: spinAnim 0.9s linear infinite;
 }

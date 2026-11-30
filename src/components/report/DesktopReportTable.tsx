@@ -88,17 +88,26 @@ export function DesktopReportTable({
           </thead>
 
           <tbody>
-            {rows.map((row) => {
-              const barPct =
-                row.dailyTotalProfit !== null && row.dailyTotalProfit > 0
-                  ? Math.max(5, Math.min(100, (row.dailyTotalProfit / maxDailyProfit) * 100))
-                  : 0;
+            {rows.length === 0 ? (
+              <tr>
+                <td colSpan={sessionColSpan + 5}>
+                  <div className="report-empty-table-row">
+                    {sheet.monthLabel} 暂无已录入行情数据，请返回编辑表格录入后即可生成当月专属战报。
+                  </div>
+                </td>
+              </tr>
+            ) : (
+              rows.map((row) => {
+                const barPct =
+                  row.dailyTotalProfit !== null && row.dailyTotalProfit > 0
+                    ? Math.max(5, Math.min(100, (row.dailyTotalProfit / maxDailyProfit) * 100))
+                    : 0;
 
-              return (
-                <tr
-                  key={row.id}
-                  className={row.rowType === 'weekend' ? 'row-weekend' : ''}
-                >
+                return (
+                  <tr
+                    key={row.id}
+                    className={row.rowType === 'weekend' ? 'row-weekend' : ''}
+                  >
                   <td>
                     <div className="cell-inner cell-center report-date-cell">
                       <span>{row.dateLabel}</span>
@@ -240,16 +249,17 @@ export function DesktopReportTable({
                       )}
                     </div>
                   </td>
-                </tr>
-              );
-            })}
+                  </tr>
+                );
+              })
+            )}
           </tbody>
 
           <tfoot>
             <tr className="report-total-row">
               <td colSpan={2}>
                 <div className="cell-inner cell-center" style={{ fontWeight: 700 }}>
-                  全月合计汇总
+                  {sheet.monthLabel}合计汇总
                 </div>
               </td>
               <td colSpan={sessionColSpan}>

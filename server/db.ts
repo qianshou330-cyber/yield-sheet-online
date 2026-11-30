@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { createSeedWorkbook } from '../shared/seedData.ts';
+import { applySnapshotReplace } from '../shared/mutations.ts';
+import { createSeedWorkbook, normalizeWorkbook } from '../shared/seedData.ts';
 import type { HistoryEntry, WorkbookState } from '../shared/types.ts';
 
 const MAX_HISTORY_ENTRIES = 50;
@@ -60,7 +61,7 @@ export class WorkbookStore {
           .prepare(
             'INSERT INTO workbook_history (version, summary, payload_json, created_at) VALUES (1, ?, ?, ?)',
           )
-          .run('初始化 11 月 6 套预置收益表', json, now);
+          .run('初始化 11 月与 12 月收益表', json, now);
         this.db.exec('COMMIT');
       } catch (err) {
         this.db.exec('ROLLBACK');
@@ -77,7 +78,7 @@ export class WorkbookStore {
     return {
       version: row.version,
       updatedAt: row.updated_at,
-      workbook: JSON.parse(row.payload_json) as WorkbookState,
+      workbook: normalizeWorkbook(JSON.parse(row.payload_json) as WorkbookState),
     };
   }
 
@@ -95,9 +96,10 @@ export class WorkbookStore {
           ? returnedSummary.trim()
           : defaultSummary;
 
+      const normalized = normalizeWorkbook(draft);
       const nextVersion = current.version + 1;
       const now = new Date().toISOString();
-      const json = JSON.stringify(draft);
+      const json = JSON.stringify(normalized);
 
       this.db
         .prepare(
@@ -123,7 +125,7 @@ export class WorkbookStore {
       return {
         version: nextVersion,
         updatedAt: now,
-        workbook: draft,
+        workbook: normalized,
         summary,
       };
     } catch (err) {
@@ -161,24 +163,18 @@ export class WorkbookStore {
 
     if (!target) return null;
 
-    const restoredWorkbook = JSON.parse(target.payload_json) as WorkbookState;
+    const restoredWorkbook = normalizeWorkbook(
+      JSON.parse(target.payload_json) as WorkbookState,
+    );
     return this.mutate(`回滚至版本 v${target.version}（${target.summary}）`, (draft) => {
-      draft.brandPrefix = restoredWorkbook.brandPrefix;
-      draft.monthLabel = restoredWorkbook.monthLabel;
-      draft.roundingMode = restoredWorkbook.roundingMode;
-      draft.marketRows = restoredWorkbook.marketRows;
-      draft.plans = restoredWorkbook.plans;
+      applySnapshotReplace(draft, restoredWorkbook);
     });
   }
 
   resetToSeed(): StoredSnapshot & { summary: string } {
     const seed = createSeedWorkbook();
-    return this.mutate('恢复默认 11 月 6 套预置数据', (draft) => {
-      draft.brandPrefix = seed.brandPrefix;
-      draft.monthLabel = seed.monthLabel;
-      draft.roundingMode = seed.roundingMode;
-      draft.marketRows = seed.marketRows;
-      draft.plans = seed.plans;
+    return this.mutate('恢复默认 11 月与 12 月预置数据', (draft) => {
+      applySnapshotReplace(draft, seed);
     });
   }
 

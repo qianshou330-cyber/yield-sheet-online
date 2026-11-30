@@ -1,8 +1,12 @@
+# 注意：Render Free 套餐不支持持久化硬盘（disk 仅限付费 Starter 及以上套餐），
+# 且免费实例空闲 15 分钟休眠后会清空临时文件系统。
+# 如需永久免费、不休眠、强一致 SQLite 持久化，请优先使用仓库内置的 Cloudflare Workers (wrangler.jsonc)；
+# 如部署到 Render 付费套餐 / Zeabur / 自有 Docker 主机，请确保挂载持久盘至 /app/data。
 services:
   - type: web
     name: yield-sheet-online
     runtime: docker
-    plan: free
+    plan: starter
     envVars:
       - key: NODE_ENV
         value: production

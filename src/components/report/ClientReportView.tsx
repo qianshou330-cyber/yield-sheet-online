@@ -15,6 +15,7 @@ import {
   TIER_METAS,
   TIER_ORDER,
   type ComputedTierSheet,
+  type MonthSheet,
   type NumberFormatMode,
   type PrincipalPlan,
   type TableAlignMode,
@@ -32,12 +33,15 @@ type ReportLayoutMode = 'desktop' | 'mobile';
 
 interface ClientReportViewProps {
   workbook: WorkbookState;
+  months: MonthSheet[];
+  activeMonth: MonthSheet;
   activePlan: PrincipalPlan;
   activeTierId: TierId;
   activeSheet: ComputedTierSheet;
   numberFormat: NumberFormatMode;
   tableAlign: TableAlignMode;
   onToggleTableAlign: () => void;
+  onSelectMonth: (monthId: string) => void;
   onSelectPlan: (planId: string) => void;
   onSelectTier: (tierId: TierId) => void;
   onBackToEdit: () => void;
@@ -46,12 +50,15 @@ interface ClientReportViewProps {
 
 export function ClientReportView({
   workbook,
+  months,
+  activeMonth,
   activePlan,
   activeTierId,
   activeSheet,
   numberFormat,
   tableAlign,
   onToggleTableAlign,
+  onSelectMonth,
   onSelectPlan,
   onSelectTier,
   onBackToEdit,
@@ -66,8 +73,15 @@ export function ClientReportView({
   const reportCanvasRef = useRef<HTMLDivElement>(null);
 
   const analytics = useMemo(
-    () => computeReportAnalytics(workbook, activePlan.id, activeTierId, activeSheet),
-    [workbook, activePlan.id, activeTierId, activeSheet],
+    () =>
+      computeReportAnalytics(
+        workbook,
+        activePlan.id,
+        activeTierId,
+        activeSheet,
+        activeMonth.id,
+      ),
+    [workbook, activePlan.id, activeTierId, activeSheet, activeMonth.id],
   );
 
   const handleExportPng = async () => {
@@ -75,7 +89,7 @@ export function ClientReportView({
     setExporting(true);
     try {
       const modeSuffix = layoutMode === 'mobile' ? '手机竖版战报' : '完整私募月报';
-      const fileBase = `${activePlan.name}-${activeSheet.meta.label}-${modeSuffix}`;
+      const fileBase = `${activeMonth.monthLabel}-${activePlan.name}-${activeSheet.meta.label}-${modeSuffix}`;
       await exportElementToPng(
         reportCanvasRef.current,
         fileBase,
@@ -83,8 +97,8 @@ export function ClientReportView({
       );
       onNotify(
         layoutMode === 'mobile'
-          ? '2x 超清手机竖版战绩海报已生成下载'
-          : '2x 超清完整客户月报长图已生成下载',
+          ? `${activeMonth.monthLabel} 2x 超清手机竖版战绩海报已生成下载`
+          : `${activeMonth.monthLabel} 2x 超清完整客户月报长图已生成下载`,
       );
     } catch {
       onNotify('生成高清图片失败，请稍后重试');
@@ -94,9 +108,9 @@ export function ClientReportView({
   };
 
   const handleExportExcel = async () => {
-    const fileBase = `${activePlan.name}-${activeSheet.meta.label}-${activeSheet.meta.sessionCount}期`;
+    const fileBase = `${activeMonth.monthLabel}-${activePlan.name}-${activeSheet.meta.label}-${activeSheet.meta.sessionCount}期`;
     await exportSheetToExcel(activeSheet, fileBase);
-    onNotify('Excel (.xlsx) 报表已导出');
+    onNotify(`${activeMonth.monthLabel} Excel (.xlsx) 报表已导出`);
   };
 
   return (
@@ -142,12 +156,26 @@ export function ClientReportView({
 
         <div className="report-toolbar-mid">
           <select
+            aria-label="切换统计月份"
+            id="report-month-select"
+            className="report-select"
+            value={activeMonth.id}
+            onChange={(e) => onSelectMonth(e.target.value)}
+          >
+            {months.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.monthLabel}（独立统计）
+              </option>
+            ))}
+          </select>
+
+          <select
             aria-label="切换本金方案"
             className="report-select"
             value={activePlan.id}
             onChange={(e) => onSelectPlan(e.target.value)}
           >
-            {workbook.plans.map((p) => (
+            {activeMonth.plans.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>

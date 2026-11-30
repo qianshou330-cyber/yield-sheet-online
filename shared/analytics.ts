@@ -69,8 +69,10 @@ export function computeReportAnalytics(
   planId: string,
   tierId: TierId,
   precomputedSheet?: ComputedTierSheet,
+  monthId?: string,
 ): ReportAnalytics {
-  const sheet = precomputedSheet ?? computeTierSheet(workbook, planId, tierId);
+  const sheet = precomputedSheet ?? computeTierSheet(workbook, planId, tierId, monthId);
+  const resolvedMonthId = monthId ?? sheet.monthId;
   const filledRows = sheet.rows.filter((r) => r.hasAnyData && r.dailyTotalProfit !== null);
 
   const points: DailyChartPoint[] = [];
@@ -151,7 +153,8 @@ export function computeReportAnalytics(
     .sort((a, b) => b.count - a.count || b.avgRate - a.avgRate);
 
   const rawTierData = TIER_ORDER.map((tId) => {
-    const tSheet = tId === tierId ? sheet : computeTierSheet(workbook, planId, tId);
+    const tSheet =
+      tId === tierId ? sheet : computeTierSheet(workbook, planId, tId, resolvedMonthId);
     const meta = TIER_METAS[tId];
     return {
       tierId: tId,

@@ -7,10 +7,13 @@
     "dev": "node scripts/dev.mjs",
     "dev:client": "vite",
     "dev:server": "node --watch server/index.ts",
+    "dev:worker": "npx --yes wrangler dev",
     "build": "vite build && tsc -p tsconfig.server.json",
+    "deploy:worker": "npm run build && npx --yes wrangler deploy",
     "start": "NODE_ENV=production node dist-server/server/index.js",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit"
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit",
+    "typecheck:worker": "tsc -p tsconfig.worker.json --noEmit"
   },
   "dependencies": {
     "html-to-image": "^1.11.13",
@@ -20,6 +23,7 @@
     "xlsx": "^0.18.5"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261129.1",
     "@types/node": "^22.15.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",

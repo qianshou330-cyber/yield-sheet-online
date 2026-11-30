@@ -131,17 +131,22 @@ export function MobilePosterView({
           </div>
 
           <div className="poster-ledger-list">
-            {rows.map((row) => {
-              const barPct =
-                row.dailyTotalProfit !== null && row.dailyTotalProfit > 0
-                  ? Math.max(6, Math.min(100, (row.dailyTotalProfit / maxDailyProfit) * 100))
-                  : 0;
+            {rows.length === 0 ? (
+              <div className="report-empty-table-row">
+                {sheet.monthLabel} 暂无已录入行情数据，请先返回编辑表格录入。
+              </div>
+            ) : (
+              rows.map((row) => {
+                const barPct =
+                  row.dailyTotalProfit !== null && row.dailyTotalProfit > 0
+                    ? Math.max(6, Math.min(100, (row.dailyTotalProfit / maxDailyProfit) * 100))
+                    : 0;
 
-              return (
-                <div
-                  key={row.id}
-                  className={`poster-day-row ${row.rowType === 'weekend' ? 'weekend' : ''}`}
-                >
+                return (
+                  <div
+                    key={row.id}
+                    className={`poster-day-row ${row.rowType === 'weekend' ? 'weekend' : ''}`}
+                  >
                   <div className="poster-day-left">
                     <span className="poster-day-date tabular-nums">{row.dateLabel}</span>
                     {row.openingAdjustment !== 0 && (
@@ -203,9 +208,10 @@ export function MobilePosterView({
                       仓位 {formatMoney(row.endPosition, numberFormat)}
                     </span>
                   </div>
-                </div>
-              );
-            })}
+                  </div>
+                );
+              })
+            )}
           </div>
         </section>
       </div>

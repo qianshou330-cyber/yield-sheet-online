@@ -1,16 +1,33 @@
-import { createSeedWorkbook } from '../../shared/seedData.ts';
 import {
-  TIER_METAS,
-  type DailyMarketRow,
-  type HistoryEntry,
-  type PrincipalPlan,
-  type RoundingMode,
-  type RowType,
-  type SsePresenceEvent,
-  type SseUpdateEvent,
-  type TierId,
-  type WorkbookSnapshotResponse,
-  type WorkbookState,
+  applyAddMonth,
+  applyAddPlan,
+  applyAddRow,
+  applyDeleteMonth,
+  applyDeletePlan,
+  applyDeleteRow,
+  applyMarketRowPatch,
+  applyPlanPatch,
+  applySettingsPatch,
+  applySnapshotReplace,
+  applyUpdateMonth,
+  type AddMonthPayload,
+  type AddPlanPayload,
+  type MarketRowPatchPayload,
+  type PlanPatchPayload,
+  type UpdateMonthPayload,
+} from '../../shared/mutations.ts';
+import { createSeedWorkbook, normalizeWorkbook } from '../../shared/seedData.ts';
+import type {
+  HealthResponse,
+  HistoryEntry,
+  RealtimeTransport,
+  RoundingMode,
+  RowType,
+  SsePresenceEvent,
+  SseUpdateEvent,
+  TierId,
+  WorkbookSnapshotResponse,
+  WorkbookState,
 } from '../../shared/types.ts';
 
 export const CLIENT_ID = `client-${Math.random().toString(36).slice(2, 10)}`;
@@ -18,7 +35,9 @@ export type StorageMode = 'server' | 'local';
 
 const LOCAL_STATE_KEY = 'yield_sheet_online_state_v1';
 const LOCAL_HISTORY_KEY = 'yield_sheet_online_history_v1';
+const CLOUD_API_BASE_KEY = 'yield_sheet_cloud_api_v1';
 const MAX_LOCAL_HISTORY = 50;
+const HEALTH_TIMEOUT_MS = 3500;
 
 interface LocalStoredState {
   version: number;
@@ -30,8 +49,179 @@ interface LocalHistoryRecord extends HistoryEntry {
   workbook: WorkbookState;
 }
 
-let detectedMode: StorageMode | null = null;
-let modeDetectPromise: Promise<StorageMode> | null = null;
+export interface StorageConnectionInfo {
+  mode: StorageMode;
+  realtime: RealtimeTransport;
+  apiBase: string;
+  storageLabel: string;
+  localWriteError: string | null;
+}
+
+let detectedConnection: StorageConnectionInfo | null = null;
+let modeDetectPromise: Promise<StorageConnectionInfo> | null = null;
+let lastLocalWriteError: string | null = null;
+
+export function normalizeApiBase(raw: string | null | undefined): string {
+  if (!raw) return '';
+  const trimmed = raw.trim().replace(/\/+$/, '');
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.origin + parsed.pathname.replace(/\/+$/, '');
+    }
+  } catch {
+    // invalid URL ignored
+  }
+  return '';
+}
+
+function absorbApiQueryParam(): void {
+  try {
+    const url = new URL(window.location.href);
+    const param = url.searchParams.get('api');
+    if (param !== null) {
+      const normalized = normalizeApiBase(param);
+      if (normalized) {
+        localStorage.setItem(CLOUD_API_BASE_KEY, normalized);
+      } else if (param.trim() === '' || param.trim().toLowerCase() === 'reset') {
+        localStorage.removeItem(CLOUD_API_BASE_KEY);
+      }
+      url.searchParams.delete('api');
+      window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+    }
+  } catch {
+    // ignore storage/history errors
+  }
+}
+
+export function getBuildApiBase(): string {
+  return normalizeApiBase(import.meta.env.VITE_API_BASE);
+}
+
+export function getSavedCustomApiBase(): string {
+  try {
+    return normalizeApiBase(localStorage.getItem(CLOUD_API_BASE_KEY));
+  } catch {
+    return '';
+  }
+}
+
+export function setCustomApiBase(rawUrl: string): string {
+  const normalized = normalizeApiBase(rawUrl);
+  try {
+    if (normalized) {
+      localStorage.setItem(CLOUD_API_BASE_KEY, normalized);
+    } else {
+      localStorage.removeItem(CLOUD_API_BASE_KEY);
+    }
+  } catch {
+    // ignore
+  }
+  resetStorageDetection();
+  return normalized;
+}
+
+export function getEffectiveApiBase(): string {
+  absorbApiQueryParam();
+  return getSavedCustomApiBase() || getBuildApiBase() || '';
+}
+
+export function resetStorageDetection(): void {
+  detectedConnection = null;
+  modeDetectPromise = null;
+}
+
+export function getLastLocalWriteError(): string | null {
+  return lastLocalWriteError;
+}
+
+function buildApiUrl(path: string, apiBase = getEffectiveApiBase()): string {
+  return apiBase ? `${apiBase}${path}` : path;
+}
+
+function buildWebSocketUrl(apiBase: string): string {
+  if (apiBase) {
+    const u = new URL(apiBase);
+    u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:';
+    u.pathname = `${u.pathname.replace(/\/+$/, '')}/api/ws`;
+    return u.toString();
+  }
+  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${proto}//${window.location.host}/api/ws`;
+}
+
+export async function probeBackendHealth(
+  candidateBase: string,
+): Promise<{ ok: boolean; info?: HealthResponse; error?: string }> {
+  const normalized = normalizeApiBase(candidateBase);
+  const url = normalized ? `${normalized}/api/health` : '/api/health';
+  try {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), HEALTH_TIMEOUT_MS);
+    const res = await fetch(url, {
+      cache: 'no-store',
+      signal: controller.signal,
+    });
+    window.clearTimeout(timer);
+    if (!res.ok) {
+      return { ok: false, error: `HTTP ${res.status}` };
+    }
+    const ct = res.headers.get('content-type') || '';
+    if (!ct.includes('application/json')) {
+      return { ok: false, error: '目标地址不是有效的收益表 API 服务' };
+    }
+    const data = (await res.json()) as HealthResponse;
+    if (data.ok === true) {
+      return { ok: true, info: data };
+    }
+    return { ok: false, error: '服务健康检查未通过' };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error && err.name === 'AbortError' ? '连接超时' : '无法连接到该地址',
+    };
+  }
+}
+
+export async function detectConnection(): Promise<StorageConnectionInfo> {
+  if (detectedConnection) return detectedConnection;
+  if (!modeDetectPromise) {
+    modeDetectPromise = (async () => {
+      const apiBase = getEffectiveApiBase();
+      const probed = await probeBackendHealth(apiBase);
+      if (probed.ok && probed.info) {
+        const realtime: RealtimeTransport =
+          probed.info.realtime === 'ws' || probed.info.realtime === 'sse'
+            ? probed.info.realtime
+            : 'sse';
+        detectedConnection = {
+          mode: 'server',
+          realtime,
+          apiBase,
+          storageLabel: probed.info.storage || 'cloud-sqlite',
+          localWriteError: null,
+        };
+        return detectedConnection;
+      }
+
+      detectedConnection = {
+        mode: 'local',
+        realtime: 'none',
+        apiBase,
+        storageLabel: 'browser-localstorage',
+        localWriteError: lastLocalWriteError,
+      };
+      return detectedConnection;
+    })();
+  }
+  return modeDetectPromise;
+}
+
+export async function detectStorageMode(): Promise<StorageMode> {
+  const conn = await detectConnection();
+  return conn.mode;
+}
 
 function toBase64Url(bytes: Uint8Array): string {
   let binary = '';
@@ -66,7 +256,7 @@ export async function encodeShareHash(workbook: WorkbookState): Promise<string> 
   return `#s=b.${toBase64Url(jsonBytes)}`;
 }
 
-async function decodeShareHash(hash: string): Promise<WorkbookState | null> {
+export async function decodeShareHash(hash: string): Promise<WorkbookState | null> {
   if (!hash.startsWith('#s=')) return null;
   try {
     const raw = hash.slice(3);
@@ -84,8 +274,10 @@ async function decodeShareHash(hash: string): Promise<WorkbookState | null> {
       return null;
     }
     const parsed = JSON.parse(jsonText) as WorkbookState;
-    if (parsed && Array.isArray(parsed.marketRows) && Array.isArray(parsed.plans)) {
-      return parsed;
+    const hasMonths = Array.isArray(parsed?.months) && parsed.months.length > 0;
+    const hasLegacy = Array.isArray(parsed?.marketRows) && Array.isArray(parsed?.plans);
+    if (parsed && (hasMonths || hasLegacy)) {
+      return normalizeWorkbook(parsed);
     }
     return null;
   } catch {
@@ -93,57 +285,14 @@ async function decodeShareHash(hash: string): Promise<WorkbookState | null> {
   }
 }
 
-export async function detectStorageMode(): Promise<StorageMode> {
-  if (detectedMode) return detectedMode;
-  if (!modeDetectPromise) {
-    modeDetectPromise = (async () => {
-      try {
-        const controller = new AbortController();
-        const timer = window.setTimeout(() => controller.abort(), 1800);
-        const res = await fetch('/api/health', {
-          cache: 'no-store',
-          signal: controller.signal,
-        });
-        window.clearTimeout(timer);
-        if (res.ok) {
-          const ct = res.headers.get('content-type') || '';
-          if (ct.includes('application/json')) {
-            const data = (await res.json()) as { ok?: boolean };
-            if (data.ok === true) {
-              detectedMode = 'server';
-              return 'server';
-            }
-          }
-        }
-      } catch {
-        // Static host fallback
-      }
-      detectedMode = 'local';
-      return 'local';
-    })();
-  }
-  return modeDetectPromise;
-}
-
-function readLocalState(): LocalStoredState {
+export function clearShareHashFromUrl(): void {
   try {
-    const raw = localStorage.getItem(LOCAL_STATE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as LocalStoredState;
-      if (parsed?.workbook?.marketRows && parsed?.workbook?.plans) {
-        return parsed;
-      }
+    if (window.location.hash.startsWith('#s=')) {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
     }
   } catch {
-    // ignore storage errors
+    // ignore
   }
-  const initial: LocalStoredState = {
-    version: 1,
-    updatedAt: new Date().toISOString(),
-    workbook: createSeedWorkbook(),
-  };
-  writeLocalState(initial, '初始化 11 月 6 套预置收益表');
-  return initial;
 }
 
 function readLocalHistory(): LocalHistoryRecord[] {
@@ -159,25 +308,83 @@ function readLocalHistory(): LocalHistoryRecord[] {
   return [];
 }
 
-function writeLocalState(state: LocalStoredState, summary: string): void {
+function writeLocalState(
+  state: LocalStoredState,
+  summary: string,
+): { ok: boolean; error: string | null } {
+  const serializedState = JSON.stringify(state);
   try {
-    localStorage.setItem(LOCAL_STATE_KEY, JSON.stringify(state));
-    const history = readLocalHistory();
-    const nextId = (history[0]?.id ?? 0) + 1;
-    const nextEntries: LocalHistoryRecord[] = [
-      {
-        id: nextId,
-        version: state.version,
-        summary,
-        createdAt: state.updatedAt,
-        workbook: state.workbook,
-      },
-      ...history,
-    ].slice(0, MAX_LOCAL_HISTORY);
-    localStorage.setItem(LOCAL_HISTORY_KEY, JSON.stringify(nextEntries));
+    localStorage.setItem(LOCAL_STATE_KEY, serializedState);
   } catch {
-    // ignore quota errors
+    // Try clearing history first to reclaim quota for the primary workbook state
+    try {
+      localStorage.removeItem(LOCAL_HISTORY_KEY);
+      localStorage.setItem(LOCAL_STATE_KEY, serializedState);
+    } catch {
+      lastLocalWriteError = '浏览器本地存储不可用或空间已满（无痕/受限模式刷新后将丢失数据）';
+      return { ok: false, error: lastLocalWriteError };
+    }
   }
+
+  lastLocalWriteError = null;
+
+  // Persist history with graceful progressive trimming if storage quota is tight
+  const existingHistory = readLocalHistory();
+  const nextId = (existingHistory[0]?.id ?? 0) + 1;
+  const fullHistory: LocalHistoryRecord[] = [
+    {
+      id: nextId,
+      version: state.version,
+      summary,
+      createdAt: state.updatedAt,
+      workbook: state.workbook,
+    },
+    ...existingHistory,
+  ];
+
+  for (const limit of [MAX_LOCAL_HISTORY, 20, 8, 2, 0]) {
+    try {
+      if (limit === 0) {
+        localStorage.removeItem(LOCAL_HISTORY_KEY);
+      } else {
+        localStorage.setItem(LOCAL_HISTORY_KEY, JSON.stringify(fullHistory.slice(0, limit)));
+      }
+      break;
+    } catch {
+      // retry with smaller history slice
+    }
+  }
+
+  return { ok: true, error: null };
+}
+
+function readLocalState(): LocalStoredState {
+  try {
+    const raw = localStorage.getItem(LOCAL_STATE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as LocalStoredState;
+      const hasMonths = Array.isArray(parsed?.workbook?.months) && parsed.workbook.months.length > 0;
+      const hasLegacy =
+        Array.isArray(parsed?.workbook?.marketRows) && Array.isArray(parsed?.workbook?.plans);
+      if (parsed?.workbook && (hasMonths || hasLegacy)) {
+        return {
+          version: Number(parsed.version) || 1,
+          updatedAt: parsed.updatedAt || new Date().toISOString(),
+          workbook: normalizeWorkbook(parsed.workbook),
+        };
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+
+  const initial: LocalStoredState = {
+    version: 1,
+    updatedAt: new Date().toISOString(),
+    workbook: createSeedWorkbook(),
+  };
+  writeLocalState(initial, '初始化 11 月与 12 月预置收益表');
+  return initial;
 }
 
 function broadcastLocalTabUpdate(event: SseUpdateEvent): void {
@@ -194,18 +401,31 @@ function broadcastLocalTabUpdate(event: SseUpdateEvent): void {
 function mutateLocal(
   defaultSummary: string,
   mutator: (draft: WorkbookState) => string | void,
-  meta?: { rowId?: string; planId?: string; tierId?: TierId; field?: string },
+  meta?: {
+    monthId?: string;
+    rowId?: string;
+    planId?: string;
+    tierId?: TierId;
+    field?: string;
+  },
 ): WorkbookSnapshotResponse {
   const current = readLocalState();
   const draft = structuredClone(current.workbook);
   const ret = mutator(draft);
   const summary = typeof ret === 'string' && ret.trim() ? ret.trim() : defaultSummary;
+  const normalized = normalizeWorkbook(draft);
   const next: LocalStoredState = {
     version: current.version + 1,
     updatedAt: new Date().toISOString(),
-    workbook: draft,
+    workbook: normalized,
   };
-  writeLocalState(next, summary);
+  const writeResult = writeLocalState(next, summary);
+  if (detectedConnection && detectedConnection.mode === 'local') {
+    detectedConnection = {
+      ...detectedConnection,
+      localWriteError: writeResult.error,
+    };
+  }
 
   broadcastLocalTabUpdate({
     type: 'workbook_updated',
@@ -213,12 +433,17 @@ function mutateLocal(
     updatedAt: next.updatedAt,
     summary,
     clientId: CLIENT_ID,
+    changedMonthId: meta?.monthId,
     changedRowId: meta?.rowId,
     changedPlanId: meta?.planId,
     changedTierId: meta?.tierId,
     changedField: meta?.field,
     workbook: next.workbook,
   });
+
+  if (!writeResult.ok && writeResult.error) {
+    throw new Error(writeResult.error);
+  }
 
   return {
     version: next.version,
@@ -228,22 +453,20 @@ function mutateLocal(
   };
 }
 
-function inferNextDateLabel(rows: DailyMarketRow[]): string {
-  if (rows.length === 0) return '11月1日';
-  const last = rows[rows.length - 1].dateLabel;
-  const match = last.match(/^(\d+)月(\d+)日$/);
-  if (match) {
-    const month = Number(match[1]);
-    const day = Number(match[2]);
-    if (day < 31) return `${month}月${day + 1}日`;
-    return `${month === 12 ? 1 : month + 1}月1日`;
-  }
-  return `第${rows.length + 1}天`;
-}
+async function requestJson<T>(
+  path: string,
+  init?: RequestInit,
+  options?: { keepalive?: boolean },
+): Promise<T> {
+  const conn = await detectConnection();
+  const url = buildApiUrl(path, conn.apiBase);
+  const bodyStr = typeof init?.body === 'string' ? init.body : undefined;
+  const useKeepalive =
+    options?.keepalive === true && (!bodyStr || bodyStr.length < 56 * 1024);
 
-async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
     ...init,
+    keepalive: useKeepalive,
     headers: {
       'Content-Type': 'application/json',
       'X-Client-Id': CLIENT_ID,
@@ -265,103 +488,103 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
+export function exportWorkbookToJsonFile(workbook: WorkbookState, fileNameBase: string): void {
+  const payload = {
+    exportedAt: new Date().toISOString(),
+    app: 'yield-sheet-online',
+    schemaVersion: 2,
+    workbook: normalizeWorkbook(workbook),
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], {
+    type: 'application/json;charset=utf-8',
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${fileNameBase}.json`;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function parseBackupJsonText(text: string): WorkbookState {
+  const parsed = JSON.parse(text) as { workbook?: WorkbookState } & Partial<WorkbookState>;
+  const candidate = parsed?.workbook ?? (parsed as WorkbookState);
+  const hasMonths = Array.isArray(candidate?.months) && candidate.months.length > 0;
+  const hasLegacy = Array.isArray(candidate?.marketRows) && Array.isArray(candidate?.plans);
+  if (!candidate || (!hasMonths && !hasLegacy)) {
+    throw new Error('备份文件格式无效，请选择本工具导出的 JSON 备份');
+  }
+  return normalizeWorkbook(candidate);
+}
+
 export const api = {
-  getWorkbook: async (): Promise<WorkbookSnapshotResponse & { mode: StorageMode }> => {
-    const mode = await detectStorageMode();
-    if (mode === 'server') {
+  getWorkbook: async (): Promise<
+    WorkbookSnapshotResponse & {
+      connection: StorageConnectionInfo;
+      pendingShareWorkbook?: WorkbookState;
+    }
+  > => {
+    const conn = await detectConnection();
+    const shared = await decodeShareHash(window.location.hash);
+
+    if (conn.mode === 'server') {
       const snap = await requestJson<WorkbookSnapshotResponse>('/api/workbook');
-      return { ...snap, mode: 'server' };
+      const normalized = normalizeWorkbook(snap.workbook);
+      return {
+        ...snap,
+        workbook: normalized,
+        connection: conn,
+        pendingShareWorkbook: shared ?? undefined,
+      };
     }
 
-    // Check if URL contains a shared workbook payload
-    const shared = await decodeShareHash(window.location.hash);
-    if (shared) {
+    const local = readLocalState();
+    // Auto-import shared hash only if local state is untouched initial seed (version 1);
+    // otherwise surface to App for explicit confirmation so newer local edits are never silently wiped.
+    if (shared && local.version <= 1) {
       const next: LocalStoredState = {
-        version: readLocalState().version + 1,
+        version: local.version + 1,
         updatedAt: new Date().toISOString(),
         workbook: shared,
       };
       writeLocalState(next, '从分享链接导入数据');
-      window.history.replaceState(null, '', window.location.pathname + window.location.search);
-      return { ...next, onlineCount: 1, mode: 'local' };
+      clearShareHashFromUrl();
+      return {
+        ...next,
+        onlineCount: 1,
+        connection: { ...conn, localWriteError: lastLocalWriteError },
+      };
     }
 
-    const local = readLocalState();
-    return { ...local, onlineCount: 1, mode: 'local' };
+    return {
+      ...local,
+      onlineCount: 1,
+      connection: { ...conn, localWriteError: lastLocalWriteError },
+      pendingShareWorkbook: shared ?? undefined,
+    };
   },
 
   patchMarketRow: async (
     rowId: string,
-    payload: {
-      dateLabel?: string;
-      rowType?: RowType;
-      sessionIndex?: number;
-      asset?: string;
-      rate?: number | null;
-      isLossComp?: boolean;
-      weekendBonusRate?: number | null;
-      weekendBonusLossComp?: boolean;
-      weekendFinanceRate?: number | null;
-    },
+    payload: MarketRowPatchPayload,
   ): Promise<WorkbookSnapshotResponse> => {
     if ((await detectStorageMode()) === 'server') {
       return requestJson<WorkbookSnapshotResponse>(
         `/api/workbook/market/${encodeURIComponent(rowId)}`,
         { method: 'PATCH', body: JSON.stringify(payload) },
+        { keepalive: true },
       );
     }
 
     return mutateLocal(
       '更新每日行情',
-      (draft) => {
-        const row = draft.marketRows.find((r) => r.id === rowId);
-        if (!row) throw new Error('未找到该日期行');
-        const parts: string[] = [];
-        if (typeof payload.dateLabel === 'string') {
-          row.dateLabel = payload.dateLabel.trim() || row.dateLabel;
-          parts.push(`日期 → ${row.dateLabel}`);
-        }
-        if (payload.rowType === 'trading' || payload.rowType === 'weekend') {
-          row.rowType = payload.rowType;
-          if (row.rowType === 'weekend' && row.weekendFinanceRate === null) {
-            row.weekendFinanceRate = 0.3;
-          }
-          parts.push(row.rowType === 'weekend' ? '切换周末理财日' : '切换交易日');
-        }
-        if (typeof payload.sessionIndex === 'number') {
-          const target = row.sessions[payload.sessionIndex];
-          if (typeof payload.asset === 'string') {
-            target.asset = payload.asset.trim();
-            parts.push(`第${payload.sessionIndex + 1}期品种 → ${target.asset || '空'}`);
-          }
-          if ('rate' in payload) {
-            target.rate = payload.rate ?? null;
-            parts.push(
-              `第${payload.sessionIndex + 1}期涨幅 → ${target.rate === null ? '空' : `${target.rate}%`}`,
-            );
-          }
-          if (typeof payload.isLossComp === 'boolean') {
-            target.isLossComp = payload.isLossComp;
-          }
-        }
-        if ('weekendBonusRate' in payload) {
-          row.weekendBonusRate = payload.weekendBonusRate ?? null;
-          parts.push(`周末增值利率 → ${row.weekendBonusRate ?? '空'}%`);
-        }
-        if (typeof payload.weekendBonusLossComp === 'boolean') {
-          row.weekendBonusLossComp = payload.weekendBonusLossComp;
-        }
-        if ('weekendFinanceRate' in payload) {
-          row.weekendFinanceRate = payload.weekendFinanceRate ?? null;
-          parts.push(`周末理财利率 → ${row.weekendFinanceRate ?? '空'}%`);
-        }
-        return `${row.dateLabel} ${parts.join('，') || '更新行情'}`;
-      },
-      { rowId, field: 'market' },
+      (draft) => applyMarketRowPatch(draft, rowId, payload).summary,
+      { monthId: payload.monthId, rowId, field: 'market' },
     );
   },
 
   addRow: async (payload: {
+    monthId?: string;
     dateLabel?: string;
     rowType?: RowType;
   }): Promise<WorkbookSnapshotResponse & { createdRowId: string }> => {
@@ -369,222 +592,180 @@ export const api = {
       return requestJson<WorkbookSnapshotResponse & { createdRowId: string }>(
         '/api/workbook/rows',
         { method: 'POST', body: JSON.stringify(payload) },
+        { keepalive: true },
       );
     }
 
     let createdRowId = '';
-    const res = mutateLocal('新增日期行', (draft) => {
-      const rowType: RowType = payload.rowType === 'weekend' ? 'weekend' : 'trading';
-      const dateLabel = payload.dateLabel?.trim() || inferNextDateLabel(draft.marketRows);
-      createdRowId = `row-${Date.now()}-${draft.marketRows.length + 1}`;
-      draft.marketRows.push({
-        id: createdRowId,
-        dateLabel,
-        rowType,
-        sessions: [
-          { asset: '', rate: null, isLossComp: false },
-          { asset: '', rate: null, isLossComp: false },
-          { asset: '', rate: null, isLossComp: false },
-          { asset: '', rate: null, isLossComp: false },
-        ],
-        weekendBonusRate: null,
-        weekendBonusLossComp: false,
-        weekendFinanceRate: rowType === 'weekend' ? 0.3 : null,
-      });
-      return `新增日期行 ${dateLabel}`;
-    });
+    const res = mutateLocal(
+      '新增日期行',
+      (draft) => {
+        const result = applyAddRow(draft, payload);
+        createdRowId = result.createdRowId;
+        return result.summary;
+      },
+      { monthId: payload.monthId, field: 'rowAdded' },
+    );
     return { ...res, createdRowId };
   },
 
-  deleteRow: async (rowId: string): Promise<WorkbookSnapshotResponse> => {
+  deleteRow: async (
+    rowId: string,
+    monthId?: string,
+  ): Promise<WorkbookSnapshotResponse> => {
     if ((await detectStorageMode()) === 'server') {
+      const qs = monthId ? `?monthId=${encodeURIComponent(monthId)}` : '';
       return requestJson<WorkbookSnapshotResponse>(
-        `/api/workbook/rows/${encodeURIComponent(rowId)}`,
+        `/api/workbook/rows/${encodeURIComponent(rowId)}${qs}`,
         { method: 'DELETE' },
+        { keepalive: true },
       );
     }
 
-    return mutateLocal('删除日期行', (draft) => {
-      if (draft.marketRows.length <= 1) throw new Error('至少保留一行日期记录');
-      const idx = draft.marketRows.findIndex((r) => r.id === rowId);
-      if (idx === -1) throw new Error('未找到该行');
-      const removed = draft.marketRows[idx].dateLabel;
-      draft.marketRows.splice(idx, 1);
-      for (const plan of draft.plans) {
-        for (const tierKey of Object.keys(plan.tiers) as TierId[]) {
-          delete plan.tiers[tierKey].rowNotes[rowId];
-        }
-      }
-      return `删除日期行 ${removed}`;
-    });
+    return mutateLocal(
+      '删除日期行',
+      (draft) => applyDeleteRow(draft, rowId, monthId).summary,
+      { monthId, field: 'rowDeleted' },
+    );
   },
 
   patchPlan: async (
     planId: string,
-    payload: {
-      name?: string;
-      basePrincipal?: number;
-      tierId?: TierId;
-      titleOverride?: string;
-      rowId?: string;
-      openingAdjustment?: number;
-      closingAdjustment?: number;
-      remark?: string;
-    },
+    payload: PlanPatchPayload,
   ): Promise<WorkbookSnapshotResponse> => {
     if ((await detectStorageMode()) === 'server') {
       return requestJson<WorkbookSnapshotResponse>(
         `/api/workbook/plan/${encodeURIComponent(planId)}`,
         { method: 'PATCH', body: JSON.stringify(payload) },
+        { keepalive: true },
       );
     }
 
     return mutateLocal(
       '更新本金方案',
-      (draft) => {
-        const plan = draft.plans.find((p) => p.id === planId);
-        if (!plan) throw new Error('未找到方案');
-        let summary = `更新 ${plan.name}`;
-        if (payload.name?.trim()) {
-          plan.name = payload.name.trim();
-          summary = `修改方案名称 → ${plan.name}`;
-        }
-        if (typeof payload.basePrincipal === 'number') {
-          plan.basePrincipal = Math.round(payload.basePrincipal * 100) / 100;
-          summary = `修改 ${plan.name} 初始本金 → ${plan.basePrincipal}`;
-        }
-        if (payload.tierId) {
-          const tierCfg = plan.tiers[payload.tierId];
-          if ('titleOverride' in payload) {
-            tierCfg.titleOverride = payload.titleOverride?.trim() ?? '';
-            summary = `修改 ${plan.name}【${TIER_METAS[payload.tierId].label}】标题`;
-          }
-          if (payload.rowId) {
-            const nextNote = { ...(tierCfg.rowNotes[payload.rowId] ?? {}) };
-            if ('openingAdjustment' in payload) {
-              const v = payload.openingAdjustment ?? 0;
-              nextNote.openingAdjustment = v === 0 ? undefined : Math.round(v * 100) / 100;
-            }
-            if ('closingAdjustment' in payload) {
-              const v = payload.closingAdjustment ?? 0;
-              nextNote.closingAdjustment = v === 0 ? undefined : Math.round(v * 100) / 100;
-            }
-            if ('remark' in payload) {
-              nextNote.remark = payload.remark?.trim() || undefined;
-            }
-            if (
-              nextNote.openingAdjustment === undefined &&
-              nextNote.closingAdjustment === undefined &&
-              nextNote.remark === undefined
-            ) {
-              delete tierCfg.rowNotes[payload.rowId];
-            } else {
-              tierCfg.rowNotes[payload.rowId] = nextNote;
-            }
-            summary = `更新 ${plan.name}【${TIER_METAS[payload.tierId].label}】备注/资金变动`;
-          }
-        }
-        return summary;
-      },
-      { planId, tierId: payload.tierId, rowId: payload.rowId },
+      (draft) => applyPlanPatch(draft, planId, payload).summary,
+      { monthId: payload.monthId, planId, tierId: payload.tierId, rowId: payload.rowId },
     );
   },
 
-  addPlan: async (payload: {
-    name?: string;
-    basePrincipal: number;
-    autoLeverage2x?: boolean;
-    promoterReward?: number;
-    partnerReward?: number;
-  }): Promise<WorkbookSnapshotResponse & { createdPlanId: string }> => {
+  addPlan: async (
+    payload: AddPlanPayload,
+  ): Promise<WorkbookSnapshotResponse & { createdPlanId: string }> => {
     if ((await detectStorageMode()) === 'server') {
       return requestJson<WorkbookSnapshotResponse & { createdPlanId: string }>(
         '/api/workbook/plans',
         { method: 'POST', body: JSON.stringify(payload) },
+        { keepalive: true },
       );
     }
 
-    const createdPlanId = `plan-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
-    const res = mutateLocal('新增本金方案', (draft) => {
-      const base = Math.round(payload.basePrincipal * 100) / 100;
-      const leverage = payload.autoLeverage2x !== false ? Math.round(base * 2 * 100) / 100 : 0;
-      const name = payload.name?.trim() || `${base.toLocaleString('en-US')} 本金方案`;
-      const firstRowId = draft.marketRows[0]?.id;
-      const sixthRowId = draft.marketRows[5]?.id;
-
-      const makeNotes = (reward: number, rewardLabel: string) => {
-        const notes: PrincipalPlan['tiers']['regular']['rowNotes'] = {};
-        if (firstRowId && (leverage > 0 || reward > 0)) {
-          const parts: string[] = [];
-          if (leverage > 0) parts.push(`增配金额${leverage}`);
-          if (reward > 0) parts.push(`${rewardLabel}${reward}`);
-          notes[firstRowId] = {
-            openingAdjustment: Math.round((leverage + reward) * 100) / 100,
-            remark: parts.join('+'),
-          };
-        }
-        if (sixthRowId && leverage > 0) {
-          notes[sixthRowId] = {
-            closingAdjustment: -leverage,
-            remark: `收回增配金额${leverage}`,
-          };
-        }
-        return notes;
-      };
-
-      draft.plans.push({
-        id: createdPlanId,
-        name,
-        basePrincipal: base,
-        tiers: {
-          regular: { rowNotes: makeNotes(0, '') },
-          promoter: { rowNotes: makeNotes(payload.promoterReward ?? 0, '推荐奖励') },
-          partner: {
-            rowNotes: makeNotes(payload.partnerReward ?? 0, '当月分享5人推荐奖励共'),
-          },
-        },
-      });
-      return `新增本金方案 ${name}`;
-    });
+    let createdPlanId = '';
+    const res = mutateLocal(
+      '新增本金方案',
+      (draft) => {
+        const result = applyAddPlan(draft, payload);
+        createdPlanId = result.createdPlanId;
+        return result.summary;
+      },
+      { monthId: payload.monthId, field: 'planAdded' },
+    );
     return { ...res, createdPlanId };
   },
 
-  deletePlan: async (planId: string): Promise<WorkbookSnapshotResponse> => {
+  deletePlan: async (
+    planId: string,
+    monthId?: string,
+  ): Promise<WorkbookSnapshotResponse> => {
     if ((await detectStorageMode()) === 'server') {
+      const qs = monthId ? `?monthId=${encodeURIComponent(monthId)}` : '';
       return requestJson<WorkbookSnapshotResponse>(
-        `/api/workbook/plans/${encodeURIComponent(planId)}`,
+        `/api/workbook/plans/${encodeURIComponent(planId)}${qs}`,
         { method: 'DELETE' },
+        { keepalive: true },
       );
     }
 
-    return mutateLocal('删除本金方案', (draft) => {
-      if (draft.plans.length <= 1) throw new Error('至少保留一个本金方案');
-      const idx = draft.plans.findIndex((p) => p.id === planId);
-      if (idx === -1) throw new Error('未找到方案');
-      const name = draft.plans[idx].name;
-      draft.plans.splice(idx, 1);
-      return `删除本金方案 ${name}`;
-    });
+    return mutateLocal(
+      '删除本金方案',
+      (draft) => applyDeletePlan(draft, planId, monthId).summary,
+      { monthId, field: 'planDeleted' },
+    );
+  },
+
+  addMonth: async (
+    payload: AddMonthPayload,
+  ): Promise<WorkbookSnapshotResponse & { createdMonthId: string }> => {
+    if ((await detectStorageMode()) === 'server') {
+      return requestJson<WorkbookSnapshotResponse & { createdMonthId: string }>(
+        '/api/workbook/months',
+        { method: 'POST', body: JSON.stringify(payload) },
+        { keepalive: true },
+      );
+    }
+
+    let createdMonthId = '';
+    const res = mutateLocal(
+      '新增月份表格',
+      (draft) => {
+        const result = applyAddMonth(draft, payload);
+        createdMonthId = result.createdMonthId;
+        return result.summary;
+      },
+      { field: 'monthAdded' },
+    );
+    return { ...res, createdMonthId };
+  },
+
+  updateMonth: async (
+    monthId: string,
+    payload: UpdateMonthPayload,
+  ): Promise<WorkbookSnapshotResponse> => {
+    if ((await detectStorageMode()) === 'server') {
+      return requestJson<WorkbookSnapshotResponse>(
+        `/api/workbook/months/${encodeURIComponent(monthId)}`,
+        { method: 'PATCH', body: JSON.stringify(payload) },
+        { keepalive: true },
+      );
+    }
+
+    return mutateLocal(
+      '更新月份配置',
+      (draft) => applyUpdateMonth(draft, monthId, payload).summary,
+      { monthId, field: 'monthUpdated' },
+    );
+  },
+
+  deleteMonth: async (monthId: string): Promise<WorkbookSnapshotResponse> => {
+    if ((await detectStorageMode()) === 'server') {
+      return requestJson<WorkbookSnapshotResponse>(
+        `/api/workbook/months/${encodeURIComponent(monthId)}`,
+        { method: 'DELETE' },
+        { keepalive: true },
+      );
+    }
+
+    return mutateLocal(
+      '删除月份表格',
+      (draft) => applyDeleteMonth(draft, monthId).summary,
+      { field: 'monthDeleted' },
+    );
   },
 
   patchSettings: async (payload: {
     brandPrefix?: string;
     monthLabel?: string;
     roundingMode?: RoundingMode;
+    defaultMonthId?: string;
   }): Promise<WorkbookSnapshotResponse> => {
     if ((await detectStorageMode()) === 'server') {
-      return requestJson<WorkbookSnapshotResponse>('/api/workbook/settings', {
-        method: 'PATCH',
-        body: JSON.stringify(payload),
-      });
+      return requestJson<WorkbookSnapshotResponse>(
+        '/api/workbook/settings',
+        { method: 'PATCH', body: JSON.stringify(payload) },
+        { keepalive: true },
+      );
     }
 
-    return mutateLocal('更新全局设置', (draft) => {
-      if (payload.brandPrefix?.trim()) draft.brandPrefix = payload.brandPrefix.trim();
-      if (payload.monthLabel?.trim()) draft.monthLabel = payload.monthLabel.trim();
-      if (payload.roundingMode) draft.roundingMode = payload.roundingMode;
-      return '更新全局计算设置';
-    });
+    return mutateLocal('更新全局设置', (draft) => applySettingsPatch(draft, payload).summary);
   },
 
   putSnapshot: async (
@@ -598,14 +779,7 @@ export const api = {
       });
     }
 
-    return mutateLocal(summary, (draft) => {
-      draft.brandPrefix = workbook.brandPrefix;
-      draft.monthLabel = workbook.monthLabel;
-      draft.roundingMode = workbook.roundingMode;
-      draft.marketRows = workbook.marketRows;
-      draft.plans = workbook.plans;
-      return summary;
-    });
+    return mutateLocal(summary, (draft) => applySnapshotReplace(draft, workbook, summary).summary);
   },
 
   getHistory: async (): Promise<{ entries: HistoryEntry[] }> => {
@@ -631,11 +805,7 @@ export const api = {
     const target = readLocalHistory().find((e) => e.id === historyId);
     if (!target) throw new Error('历史快照不存在');
     return mutateLocal(`回滚至版本 v${target.version}`, (draft) => {
-      draft.brandPrefix = target.workbook.brandPrefix;
-      draft.monthLabel = target.workbook.monthLabel;
-      draft.roundingMode = target.workbook.roundingMode;
-      draft.marketRows = structuredClone(target.workbook.marketRows);
-      draft.plans = structuredClone(target.workbook.plans);
+      applySnapshotReplace(draft, target.workbook);
       return `回滚至版本 v${target.version}（${target.summary}）`;
     });
   },
@@ -648,13 +818,9 @@ export const api = {
     }
 
     const seed = createSeedWorkbook();
-    return mutateLocal('恢复默认 11 月 6 套预置数据', (draft) => {
-      draft.brandPrefix = seed.brandPrefix;
-      draft.monthLabel = seed.monthLabel;
-      draft.roundingMode = seed.roundingMode;
-      draft.marketRows = seed.marketRows;
-      draft.plans = seed.plans;
-      return '恢复默认 11 月 6 套预置数据';
+    return mutateLocal('恢复默认 11 月与 12 月预置数据', (draft) => {
+      applySnapshotReplace(draft, seed);
+      return '恢复默认 11 月与 12 月预置数据';
     });
   },
 };
@@ -663,15 +829,113 @@ export function subscribeEvents(handlers: {
   onUpdate: (event: SseUpdateEvent) => void;
   onPresence: (event: SsePresenceEvent) => void;
   onStatusChange: (connected: boolean) => void;
+  onReconnect?: () => void;
 }): () => void {
   let cleanup: (() => void) | null = null;
   let cancelled = false;
 
-  void detectStorageMode().then((mode) => {
+  void detectConnection().then((conn) => {
     if (cancelled) return;
-    if (mode === 'server') {
-      const es = new EventSource('/api/events');
-      es.onopen = () => handlers.onStatusChange(true);
+
+    if (conn.mode === 'server' && conn.realtime === 'ws') {
+      let ws: WebSocket | null = null;
+      let pingTimer: number | null = null;
+      let reconnectTimer: number | null = null;
+      let backoffMs = 1000;
+      let hasConnectedOnce = false;
+
+      const clearTimers = () => {
+        if (pingTimer !== null) {
+          window.clearInterval(pingTimer);
+          pingTimer = null;
+        }
+        if (reconnectTimer !== null) {
+          window.clearTimeout(reconnectTimer);
+          reconnectTimer = null;
+        }
+      };
+
+      const connect = () => {
+        if (cancelled) return;
+        const wsUrl = buildWebSocketUrl(conn.apiBase);
+        ws = new WebSocket(wsUrl);
+
+        ws.onopen = () => {
+          if (cancelled) return;
+          const isReconnect = hasConnectedOnce;
+          hasConnectedOnce = true;
+          backoffMs = 1000;
+          handlers.onStatusChange(true);
+          if (isReconnect) {
+            handlers.onReconnect?.();
+          }
+          pingTimer = window.setInterval(() => {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+              try {
+                ws.send('ping');
+              } catch {
+                // ignore
+              }
+            }
+          }, 25000);
+        };
+
+        ws.onmessage = (evt) => {
+          if (typeof evt.data !== 'string' || evt.data === 'pong') return;
+          try {
+            const parsed = JSON.parse(evt.data) as SsePresenceEvent | SseUpdateEvent;
+            if (parsed.type === 'presence') {
+              handlers.onPresence(parsed);
+            } else if (parsed.type === 'workbook_updated') {
+              handlers.onUpdate({
+                ...parsed,
+                workbook: normalizeWorkbook(parsed.workbook),
+              });
+            }
+          } catch {
+            // ignore malformed frames
+          }
+        };
+
+        ws.onerror = () => {
+          handlers.onStatusChange(false);
+        };
+
+        ws.onclose = () => {
+          clearTimers();
+          if (cancelled) return;
+          handlers.onStatusChange(false);
+          reconnectTimer = window.setTimeout(() => {
+            backoffMs = Math.min(15000, Math.round(backoffMs * 1.7));
+            connect();
+          }, backoffMs);
+        };
+      };
+
+      connect();
+      cleanup = () => {
+        clearTimers();
+        if (ws) {
+          ws.onclose = null;
+          ws.onerror = null;
+          ws.close();
+          ws = null;
+        }
+      };
+      return;
+    }
+
+    if (conn.mode === 'server') {
+      const esUrl = buildApiUrl('/api/events', conn.apiBase);
+      const es = new EventSource(esUrl);
+      let hasOpenedOnce = false;
+      es.onopen = () => {
+        handlers.onStatusChange(true);
+        if (hasOpenedOnce) {
+          handlers.onReconnect?.();
+        }
+        hasOpenedOnce = true;
+      };
       es.onerror = () => handlers.onStatusChange(false);
       es.addEventListener('presence', (evt) => {
         try {
@@ -682,25 +946,34 @@ export function subscribeEvents(handlers: {
       });
       es.addEventListener('workbook_updated', (evt) => {
         try {
-          handlers.onUpdate(JSON.parse((evt as MessageEvent).data) as SseUpdateEvent);
+          const parsed = JSON.parse((evt as MessageEvent).data) as SseUpdateEvent;
+          handlers.onUpdate({
+            ...parsed,
+            workbook: normalizeWorkbook(parsed.workbook),
+          });
         } catch {
           // ignore
         }
       });
       cleanup = () => es.close();
-    } else {
-      handlers.onStatusChange(true);
-      handlers.onPresence({ type: 'presence', onlineCount: 1 });
-      if (typeof BroadcastChannel !== 'undefined') {
-        const ch = new BroadcastChannel('yield-sheet-online');
-        ch.onmessage = (evt) => {
-          const data = evt.data as SseUpdateEvent;
-          if (data?.type === 'workbook_updated') {
-            handlers.onUpdate(data);
-          }
-        };
-        cleanup = () => ch.close();
-      }
+      return;
+    }
+
+    // Local browser fallback
+    handlers.onStatusChange(true);
+    handlers.onPresence({ type: 'presence', onlineCount: 1 });
+    if (typeof BroadcastChannel !== 'undefined') {
+      const ch = new BroadcastChannel('yield-sheet-online');
+      ch.onmessage = (evt) => {
+        const data = evt.data as SseUpdateEvent;
+        if (data?.type === 'workbook_updated') {
+          handlers.onUpdate({
+            ...data,
+            workbook: normalizeWorkbook(data.workbook),
+          });
+        }
+      };
+      cleanup = () => ch.close();
     }
   });
 
