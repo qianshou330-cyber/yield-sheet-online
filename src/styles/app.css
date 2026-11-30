@@ -1683,8 +1683,21 @@ tr:hover .empty-hint {
 }
 
 /* Cloud Sync & Add-Month Modals */
-.modal-card-wide {
-  max-width: 560px;
+.modal-card.modal-card-wide {
+  width: min(580px, 94vw);
+  max-width: 580px;
+}
+
+.gh-repo-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 0.65fr) minmax(0, 1.15fr);
+  gap: 8px;
+}
+
+.gh-repo-grid .form-input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 .cloud-status-banner {
@@ -1815,4 +1828,76 @@ tr:hover .empty-hint {
 
 .spin-icon {
   animation: spinAnim 0.9s linear infinite;
+}
+
+.cloud-mode-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 10px 20px 0;
+  border-bottom: 1px solid var(--border-subtle);
+  background: #f8fafc;
+}
+
+.cloud-mode-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 13px;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  margin-bottom: -1px;
+  transition: all 140ms ease;
+}
+
+.cloud-mode-tab:hover {
+  color: var(--text-primary);
+}
+
+.cloud-mode-tab.active {
+  background: #ffffff;
+  color: var(--brand-navy-900);
+  border-color: var(--border-subtle);
+  box-shadow: 0 -2px 0 inset #ffffff;
+}
+
+.cloud-inline-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #1d4ed8;
+  text-decoration: none;
+}
+
+.cloud-inline-link:hover {
+  text-decoration: underline;
+}
+
+.token-eye-btn {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 26px;
+  height: 26px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border-radius: 6px;
+}
+
+.token-eye-btn:hover {
+  background: var(--bg-muted);
+  color: var(--text-primary);
 }

@@ -1,7 +1,8 @@
 node_modules/
 dist/
 dist-server/
-data/
+data/*
+!data/workbook.json
 *.db
 *.db-shm
 *.db-wal

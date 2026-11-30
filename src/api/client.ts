@@ -29,15 +29,25 @@ import type {
   WorkbookSnapshotResponse,
   WorkbookState,
 } from '../../shared/types.ts';
+import {
+  fetchGitHubWorkbook,
+  listGitHubHistory,
+  readGitHubConfig,
+  saveGitHubWorkbook,
+  type GitHubCommitHistoryEntry,
+} from './githubSync.ts';
 
 export const CLIENT_ID = `client-${Math.random().toString(36).slice(2, 10)}`;
-export type StorageMode = 'server' | 'local';
+export type StorageMode = 'server' | 'github' | 'local';
+export type GitHubSyncStatus = 'synced' | 'pending' | 'syncing' | 'error' | 'readonly';
 
 const LOCAL_STATE_KEY = 'yield_sheet_online_state_v1';
 const LOCAL_HISTORY_KEY = 'yield_sheet_online_history_v1';
+const LOCAL_DIRTY_KEY = 'yield_sheet_github_dirty_v1';
 const CLOUD_API_BASE_KEY = 'yield_sheet_cloud_api_v1';
 const MAX_LOCAL_HISTORY = 50;
 const HEALTH_TIMEOUT_MS = 3500;
+const GITHUB_DEBOUNCE_MS = 900;
 
 interface LocalStoredState {
   version: number;
@@ -54,12 +64,78 @@ export interface StorageConnectionInfo {
   realtime: RealtimeTransport;
   apiBase: string;
   storageLabel: string;
+  githubRepo?: string;
+  githubCanWrite?: boolean;
+  githubSyncStatus?: GitHubSyncStatus;
+  githubSyncError?: string | null;
+  hasUnsyncedLocalEdits?: boolean;
   localWriteError: string | null;
 }
+
+type ConnectionListener = (info: StorageConnectionInfo) => void;
 
 let detectedConnection: StorageConnectionInfo | null = null;
 let modeDetectPromise: Promise<StorageConnectionInfo> | null = null;
 let lastLocalWriteError: string | null = null;
+let lastGitHubSha: string | null = null;
+let githubPushTimer: number | null = null;
+let githubPushInFlight: Promise<void> | null = null;
+let pendingGitHubSummary = '更新表格数据';
+let cachedGitHubHistory: GitHubCommitHistoryEntry[] = [];
+const connectionListeners = new Set<ConnectionListener>();
+
+function emitConnectionUpdate(): void {
+  if (!detectedConnection) return;
+  const snapshot = { ...detectedConnection };
+  for (const listener of connectionListeners) {
+    try {
+      listener(snapshot);
+    } catch {
+      // ignore listener errors
+    }
+  }
+}
+
+export function subscribeConnectionInfo(listener: ConnectionListener): () => void {
+  connectionListeners.add(listener);
+  if (detectedConnection) {
+    listener({ ...detectedConnection });
+  }
+  return () => {
+    connectionListeners.delete(listener);
+  };
+}
+
+function setLocalDirty(dirty: boolean): void {
+  try {
+    if (dirty) {
+      localStorage.setItem(LOCAL_DIRTY_KEY, '1');
+    } else {
+      localStorage.removeItem(LOCAL_DIRTY_KEY);
+    }
+  } catch {
+    // ignore
+  }
+  if (detectedConnection) {
+    detectedConnection = {
+      ...detectedConnection,
+      hasUnsyncedLocalEdits: dirty,
+    };
+    emitConnectionUpdate();
+  }
+}
+
+function isLocalDirty(): boolean {
+  try {
+    return localStorage.getItem(LOCAL_DIRTY_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function hasPendingGitHubSync(): boolean {
+  return githubPushTimer !== null || githubPushInFlight !== null;
+}
 
 export function normalizeApiBase(raw: string | null | undefined): string {
   if (!raw) return '';
@@ -130,6 +206,7 @@ export function getEffectiveApiBase(): string {
 export function resetStorageDetection(): void {
   detectedConnection = null;
   modeDetectPromise = null;
+  lastGitHubSha = null;
 }
 
 export function getLastLocalWriteError(): string | null {
@@ -184,24 +261,53 @@ export async function probeBackendHealth(
   }
 }
 
+function isStaticGitHubPagesHost(): boolean {
+  if (typeof window === 'undefined') return false;
+  return window.location.hostname.toLowerCase().endsWith('.github.io');
+}
+
 export async function detectConnection(): Promise<StorageConnectionInfo> {
   if (detectedConnection) return detectedConnection;
   if (!modeDetectPromise) {
     modeDetectPromise = (async () => {
       const apiBase = getEffectiveApiBase();
-      const probed = await probeBackendHealth(apiBase);
-      if (probed.ok && probed.info) {
-        const realtime: RealtimeTransport =
-          probed.info.realtime === 'ws' || probed.info.realtime === 'sse'
-            ? probed.info.realtime
-            : 'sse';
+      const shouldProbeServer = Boolean(apiBase) || !isStaticGitHubPagesHost();
+
+      if (shouldProbeServer) {
+        const probed = await probeBackendHealth(apiBase);
+        if (probed.ok && probed.info) {
+          const realtime: RealtimeTransport =
+            probed.info.realtime === 'ws' || probed.info.realtime === 'sse'
+              ? probed.info.realtime
+              : 'sse';
+          detectedConnection = {
+            mode: 'server',
+            realtime,
+            apiBase,
+            storageLabel: probed.info.storage || 'cloud-sqlite',
+            localWriteError: null,
+          };
+          emitConnectionUpdate();
+          return detectedConnection;
+        }
+      }
+
+      const ghConfig = readGitHubConfig();
+      if (ghConfig.enabled && ghConfig.owner && ghConfig.repo) {
+        const canWrite = Boolean(ghConfig.token.trim());
         detectedConnection = {
-          mode: 'server',
-          realtime,
-          apiBase,
-          storageLabel: probed.info.storage || 'cloud-sqlite',
-          localWriteError: null,
+          mode: 'github',
+          realtime: 'none',
+          apiBase: '',
+          storageLabel: `github:${ghConfig.owner}/${ghConfig.repo}`,
+          githubRepo: `${ghConfig.owner}/${ghConfig.repo}`,
+          githubCanWrite: canWrite,
+          githubSyncStatus: canWrite ? (isLocalDirty() ? 'pending' : 'synced') : 'readonly',
+          githubSyncError: null,
+          hasUnsyncedLocalEdits: isLocalDirty(),
+          localWriteError: lastLocalWriteError,
         };
+        emitConnectionUpdate();
         return detectedConnection;
       }
 
@@ -212,6 +318,7 @@ export async function detectConnection(): Promise<StorageConnectionInfo> {
         storageLabel: 'browser-localstorage',
         localWriteError: lastLocalWriteError,
       };
+      emitConnectionUpdate();
       return detectedConnection;
     })();
   }
@@ -311,12 +418,12 @@ function readLocalHistory(): LocalHistoryRecord[] {
 function writeLocalState(
   state: LocalStoredState,
   summary: string,
+  recordHistory = true,
 ): { ok: boolean; error: string | null } {
   const serializedState = JSON.stringify(state);
   try {
     localStorage.setItem(LOCAL_STATE_KEY, serializedState);
   } catch {
-    // Try clearing history first to reclaim quota for the primary workbook state
     try {
       localStorage.removeItem(LOCAL_HISTORY_KEY);
       localStorage.setItem(LOCAL_STATE_KEY, serializedState);
@@ -328,42 +435,44 @@ function writeLocalState(
 
   lastLocalWriteError = null;
 
-  // Persist history with graceful progressive trimming if storage quota is tight
-  const existingHistory = readLocalHistory();
-  const nextId = (existingHistory[0]?.id ?? 0) + 1;
-  const fullHistory: LocalHistoryRecord[] = [
-    {
-      id: nextId,
-      version: state.version,
-      summary,
-      createdAt: state.updatedAt,
-      workbook: state.workbook,
-    },
-    ...existingHistory,
-  ];
+  if (recordHistory) {
+    const existingHistory = readLocalHistory();
+    const nextId = (existingHistory[0]?.id ?? 0) + 1;
+    const fullHistory: LocalHistoryRecord[] = [
+      {
+        id: nextId,
+        version: state.version,
+        summary,
+        createdAt: state.updatedAt,
+        workbook: state.workbook,
+      },
+      ...existingHistory,
+    ];
 
-  for (const limit of [MAX_LOCAL_HISTORY, 20, 8, 2, 0]) {
-    try {
-      if (limit === 0) {
-        localStorage.removeItem(LOCAL_HISTORY_KEY);
-      } else {
-        localStorage.setItem(LOCAL_HISTORY_KEY, JSON.stringify(fullHistory.slice(0, limit)));
+    for (const limit of [MAX_LOCAL_HISTORY, 20, 8, 2, 0]) {
+      try {
+        if (limit === 0) {
+          localStorage.removeItem(LOCAL_HISTORY_KEY);
+        } else {
+          localStorage.setItem(LOCAL_HISTORY_KEY, JSON.stringify(fullHistory.slice(0, limit)));
+        }
+        break;
+      } catch {
+        // retry with smaller history slice
       }
-      break;
-    } catch {
-      // retry with smaller history slice
     }
   }
 
   return { ok: true, error: null };
 }
 
-function readLocalState(): LocalStoredState {
+function readLocalStateRaw(): LocalStoredState | null {
   try {
     const raw = localStorage.getItem(LOCAL_STATE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as LocalStoredState;
-      const hasMonths = Array.isArray(parsed?.workbook?.months) && parsed.workbook.months.length > 0;
+      const hasMonths =
+        Array.isArray(parsed?.workbook?.months) && parsed.workbook.months.length > 0;
       const hasLegacy =
         Array.isArray(parsed?.workbook?.marketRows) && Array.isArray(parsed?.workbook?.plans);
       if (parsed?.workbook && (hasMonths || hasLegacy)) {
@@ -377,6 +486,12 @@ function readLocalState(): LocalStoredState {
   } catch {
     // ignore storage errors
   }
+  return null;
+}
+
+function readLocalState(): LocalStoredState {
+  const existing = readLocalStateRaw();
+  if (existing) return existing;
 
   const initial: LocalStoredState = {
     version: 1,
@@ -396,6 +511,122 @@ function broadcastLocalTabUpdate(event: SseUpdateEvent): void {
   } catch {
     // ignore
   }
+}
+
+export async function flushGitHubSyncNow(overrideSummary?: string): Promise<{
+  ok: boolean;
+  error?: string;
+}> {
+  if (githubPushTimer !== null) {
+    window.clearTimeout(githubPushTimer);
+    githubPushTimer = null;
+  }
+
+  const cfg = readGitHubConfig();
+  if (!cfg.enabled || !cfg.token.trim()) {
+    return { ok: false, error: '尚未填写 GitHub Token' };
+  }
+
+  if (githubPushInFlight) {
+    await githubPushInFlight;
+  }
+
+  const current = readLocalState();
+  const summary = overrideSummary || pendingGitHubSummary || '更新收益表数据';
+
+  if (detectedConnection && detectedConnection.mode === 'github') {
+    detectedConnection = {
+      ...detectedConnection,
+      githubSyncStatus: 'syncing',
+      githubSyncError: null,
+    };
+    emitConnectionUpdate();
+  }
+
+  let result: { ok: boolean; error?: string } = { ok: true };
+  const task = (async () => {
+    try {
+      const saved = await saveGitHubWorkbook(
+        cfg,
+        {
+          version: current.version,
+          updatedAt: current.updatedAt,
+          summary,
+          workbook: current.workbook,
+        },
+        summary,
+        lastGitHubSha,
+      );
+      lastGitHubSha = saved.sha;
+      setLocalDirty(false);
+      if (detectedConnection && detectedConnection.mode === 'github') {
+        detectedConnection = {
+          ...detectedConnection,
+          githubSyncStatus: 'synced',
+          githubSyncError: null,
+          hasUnsyncedLocalEdits: false,
+        };
+        emitConnectionUpdate();
+      }
+      result = { ok: true };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'GitHub 云端同步失败';
+      if (detectedConnection && detectedConnection.mode === 'github') {
+        detectedConnection = {
+          ...detectedConnection,
+          githubSyncStatus: 'error',
+          githubSyncError: msg,
+        };
+        emitConnectionUpdate();
+      }
+      result = { ok: false, error: msg };
+    } finally {
+      githubPushInFlight = null;
+    }
+  })();
+
+  githubPushInFlight = task;
+  await task;
+  return result;
+}
+
+function scheduleGitHubPush(summary: string): void {
+  pendingGitHubSummary = summary;
+  const cfg = readGitHubConfig();
+  if (!cfg.enabled) return;
+
+  setLocalDirty(true);
+
+  if (!cfg.token.trim()) {
+    if (detectedConnection && detectedConnection.mode === 'github') {
+      detectedConnection = {
+        ...detectedConnection,
+        githubCanWrite: false,
+        githubSyncStatus: 'readonly',
+        hasUnsyncedLocalEdits: true,
+      };
+      emitConnectionUpdate();
+    }
+    return;
+  }
+
+  if (detectedConnection && detectedConnection.mode === 'github') {
+    detectedConnection = {
+      ...detectedConnection,
+      githubCanWrite: true,
+      githubSyncStatus: 'pending',
+      githubSyncError: null,
+    };
+    emitConnectionUpdate();
+  }
+
+  if (githubPushTimer !== null) {
+    window.clearTimeout(githubPushTimer);
+  }
+  githubPushTimer = window.setTimeout(() => {
+    githubPushTimer = null;
+    void flushGitHubSyncNow(pendingGitHubSummary);
+  }, GITHUB_DEBOUNCE_MS);
 }
 
 function mutateLocal(
@@ -420,11 +651,13 @@ function mutateLocal(
     workbook: normalized,
   };
   const writeResult = writeLocalState(next, summary);
-  if (detectedConnection && detectedConnection.mode === 'local') {
+
+  if (detectedConnection && detectedConnection.mode !== 'server') {
     detectedConnection = {
       ...detectedConnection,
       localWriteError: writeResult.error,
     };
+    emitConnectionUpdate();
   }
 
   broadcastLocalTabUpdate({
@@ -441,7 +674,9 @@ function mutateLocal(
     workbook: next.workbook,
   });
 
-  if (!writeResult.ok && writeResult.error) {
+  if (detectedConnection?.mode === 'github') {
+    scheduleGitHubPush(summary);
+  } else if (!writeResult.ok && writeResult.error) {
     throw new Error(writeResult.error);
   }
 
@@ -538,9 +773,96 @@ export const api = {
       };
     }
 
+    if (conn.mode === 'github') {
+      const cfg = readGitHubConfig();
+      const localExisting = readLocalStateRaw();
+      const dirty = isLocalDirty();
+
+      try {
+        const remote = await fetchGitHubWorkbook(cfg);
+        lastGitHubSha = remote.sha;
+
+        if (remote.payload) {
+          const useLocalDirty =
+            dirty && localExisting && localExisting.version > remote.payload.version;
+          const chosen: LocalStoredState = useLocalDirty
+            ? localExisting
+            : {
+                version: remote.payload.version,
+                updatedAt: remote.payload.updatedAt,
+                workbook: remote.payload.workbook,
+              };
+
+          if (!useLocalDirty) {
+            writeLocalState(chosen, '从 GitHub 云端同步最新数据', false);
+            setLocalDirty(false);
+          }
+
+          const updatedConn: StorageConnectionInfo = {
+            ...conn,
+            githubCanWrite: Boolean(cfg.token.trim()),
+            githubSyncStatus: cfg.token.trim()
+              ? useLocalDirty
+                ? 'pending'
+                : 'synced'
+              : 'readonly',
+            githubSyncError: null,
+            hasUnsyncedLocalEdits: Boolean(useLocalDirty),
+            localWriteError: lastLocalWriteError,
+          };
+          detectedConnection = updatedConn;
+          emitConnectionUpdate();
+
+          if (useLocalDirty && cfg.token.trim()) {
+            scheduleGitHubPush('同步离线修改至 GitHub');
+          }
+
+          return {
+            ...chosen,
+            onlineCount: 1,
+            connection: updatedConn,
+            pendingShareWorkbook: shared ?? undefined,
+          };
+        }
+
+        // data/workbook.json does not exist in repo yet -> seed locally and push once if token configured
+        const local = readLocalState();
+        const updatedConn: StorageConnectionInfo = {
+          ...conn,
+          githubCanWrite: Boolean(cfg.token.trim()),
+          githubSyncStatus: cfg.token.trim() ? 'pending' : 'readonly',
+          githubSyncError: null,
+          localWriteError: lastLocalWriteError,
+        };
+        detectedConnection = updatedConn;
+        emitConnectionUpdate();
+        return {
+          ...local,
+          onlineCount: 1,
+          connection: updatedConn,
+          pendingShareWorkbook: shared ?? undefined,
+        };
+      } catch (err) {
+        const local = readLocalState();
+        const errMsg = err instanceof Error ? err.message : '拉取 GitHub 云端数据失败';
+        const updatedConn: StorageConnectionInfo = {
+          ...conn,
+          githubSyncStatus: 'error',
+          githubSyncError: errMsg,
+          localWriteError: lastLocalWriteError,
+        };
+        detectedConnection = updatedConn;
+        emitConnectionUpdate();
+        return {
+          ...local,
+          onlineCount: 1,
+          connection: updatedConn,
+          pendingShareWorkbook: shared ?? undefined,
+        };
+      }
+    }
+
     const local = readLocalState();
-    // Auto-import shared hash only if local state is untouched initial seed (version 1);
-    // otherwise surface to App for explicit confirmation so newer local edits are never silently wiped.
     if (shared && local.version <= 1) {
       const next: LocalStoredState = {
         version: local.version + 1,
@@ -783,8 +1105,27 @@ export const api = {
   },
 
   getHistory: async (): Promise<{ entries: HistoryEntry[] }> => {
-    if ((await detectStorageMode()) === 'server') {
+    const mode = await detectStorageMode();
+    if (mode === 'server') {
       return requestJson<{ entries: HistoryEntry[] }>('/api/history');
+    }
+    if (mode === 'github') {
+      try {
+        const ghHistory = await listGitHubHistory(readGitHubConfig());
+        if (ghHistory.length > 0) {
+          cachedGitHubHistory = ghHistory;
+          return {
+            entries: ghHistory.map(({ id, version, summary, createdAt }) => ({
+              id,
+              version,
+              summary,
+              createdAt,
+            })),
+          };
+        }
+      } catch {
+        // fallback to local history
+      }
     }
     const entries = readLocalHistory().map(({ id, version, summary, createdAt }) => ({
       id,
@@ -796,10 +1137,24 @@ export const api = {
   },
 
   restoreHistory: async (historyId: number): Promise<WorkbookSnapshotResponse> => {
-    if ((await detectStorageMode()) === 'server') {
+    const mode = await detectStorageMode();
+    if (mode === 'server') {
       return requestJson<WorkbookSnapshotResponse>(`/api/history/${historyId}/restore`, {
         method: 'POST',
       });
+    }
+
+    if (mode === 'github') {
+      const ghEntry = cachedGitHubHistory.find((e) => e.id === historyId);
+      if (ghEntry) {
+        const fetched = await fetchGitHubWorkbook(readGitHubConfig(), ghEntry.commitSha);
+        if (fetched.payload) {
+          return mutateLocal(`回滚至云端版本 v${ghEntry.version}`, (draft) => {
+            applySnapshotReplace(draft, fetched.payload!.workbook);
+            return `回滚至云端版本 v${ghEntry.version}（${ghEntry.summary}）`;
+          });
+        }
+      }
     }
 
     const target = readLocalHistory().find((e) => e.id === historyId);
@@ -959,11 +1314,12 @@ export function subscribeEvents(handlers: {
       return;
     }
 
-    // Local browser fallback
+    // GitHub direct sync & Local browser fallback
     handlers.onStatusChange(true);
     handlers.onPresence({ type: 'presence', onlineCount: 1 });
+    let ch: BroadcastChannel | null = null;
     if (typeof BroadcastChannel !== 'undefined') {
-      const ch = new BroadcastChannel('yield-sheet-online');
+      ch = new BroadcastChannel('yield-sheet-online');
       ch.onmessage = (evt) => {
         const data = evt.data as SseUpdateEvent;
         if (data?.type === 'workbook_updated') {
@@ -973,8 +1329,51 @@ export function subscribeEvents(handlers: {
           });
         }
       };
-      cleanup = () => ch.close();
     }
+
+    let pollTimer: number | null = null;
+    if (conn.mode === 'github') {
+      pollTimer = window.setInterval(() => {
+        if (document.visibilityState !== 'visible') return;
+        if (hasPendingGitHubSync() || isLocalDirty()) return;
+        const cfg = readGitHubConfig();
+        // Poll automatically every 35s when authenticated (5,000 req/hr quota)
+        if (!cfg.token.trim()) return;
+        void fetchGitHubWorkbook(cfg)
+          .then((remote) => {
+            if (!remote.payload || cancelled) return;
+            const local = readLocalStateRaw();
+            if (!local || remote.payload.version > local.version) {
+              lastGitHubSha = remote.sha;
+              writeLocalState(
+                {
+                  version: remote.payload.version,
+                  updatedAt: remote.payload.updatedAt,
+                  workbook: remote.payload.workbook,
+                },
+                '从 GitHub 云端同步最新数据',
+                false,
+              );
+              handlers.onUpdate({
+                type: 'workbook_updated',
+                version: remote.payload.version,
+                updatedAt: remote.payload.updatedAt,
+                summary: remote.payload.summary || 'GitHub 云端新版本',
+                clientId: 'github-remote',
+                workbook: remote.payload.workbook,
+              });
+            }
+          })
+          .catch(() => {
+            // ignore background poll errors
+          });
+      }, 35000);
+    }
+
+    cleanup = () => {
+      ch?.close();
+      if (pollTimer !== null) window.clearInterval(pollTimer);
+    };
   });
 
   return () => {

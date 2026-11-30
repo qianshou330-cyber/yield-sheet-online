@@ -1,0 +1,3028 @@
+{
+  "version": 1,
+  "updatedAt": "2026-11-30T00:00:00.000Z",
+  "summary": "初始化 11 月与 12 月收益表",
+  "workbook": {
+    "schemaVersion": 2,
+    "brandPrefix": "Allin未来贵金属板块",
+    "monthLabel": "11月",
+    "roundingMode": "trunc",
+    "defaultMonthId": "2026-11",
+    "months": [
+      {
+        "id": "2026-11",
+        "year": 2026,
+        "month": 11,
+        "monthLabel": "11月",
+        "startMode": "fresh",
+        "marketRows": [
+          {
+            "id": "nov-01",
+            "dateLabel": "11月1日",
+            "rowType": "weekend",
+            "sessions": [
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": 0.65,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": 0.3
+          },
+          {
+            "id": "nov-02",
+            "dateLabel": "11月2日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "螺纹钢期货",
+                "rate": 0.76,
+                "isLossComp": false
+              },
+              {
+                "asset": "铂金",
+                "rate": 0.77,
+                "isLossComp": false
+              },
+              {
+                "asset": "白银",
+                "rate": 0.64,
+                "isLossComp": false
+              },
+              {
+                "asset": "黄金",
+                "rate": 0.62,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "nov-03",
+            "dateLabel": "11月3日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "白银（XAG）",
+                "rate": 0.75,
+                "isLossComp": false
+              },
+              {
+                "asset": "铂金",
+                "rate": 0.76,
+                "isLossComp": false
+              },
+              {
+                "asset": "黄金现货",
+                "rate": 0.63,
+                "isLossComp": false
+              },
+              {
+                "asset": "铜",
+                "rate": 0.62,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "nov-04",
+            "dateLabel": "11月4日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "铝",
+                "rate": 0.77,
+                "isLossComp": false
+              },
+              {
+                "asset": "铂金",
+                "rate": 0.75,
+                "isLossComp": false
+              },
+              {
+                "asset": "胶合板",
+                "rate": 0.62,
+                "isLossComp": false
+              },
+              {
+                "asset": "黄金现货",
+                "rate": 0.65,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "nov-05",
+            "dateLabel": "11月5日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "螺纹钢期货",
+                "rate": 0.78,
+                "isLossComp": false
+              },
+              {
+                "asset": "铂金",
+                "rate": 0.74,
+                "isLossComp": false
+              },
+              {
+                "asset": "白银（XAG）",
+                "rate": 0.66,
+                "isLossComp": false
+              },
+              {
+                "asset": "黄金",
+                "rate": 0.64,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "nov-06",
+            "dateLabel": "11月6日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "白银",
+                "rate": 0.73,
+                "isLossComp": false
+              },
+              {
+                "asset": "黄金现货",
+                "rate": 0.76,
+                "isLossComp": false
+              },
+              {
+                "asset": "铝",
+                "rate": 0.63,
+                "isLossComp": false
+              },
+              {
+                "asset": "微型黄金",
+                "rate": 0.65,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "nov-07",
+            "dateLabel": "11月7日",
+            "rowType": "weekend",
+            "sessions": [
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": 0.71,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": 0.3
+          },
+          {
+            "id": "nov-08",
+            "dateLabel": "11月8日",
+            "rowType": "weekend",
+            "sessions": [
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": 0.63,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": 0.3
+          },
+          {
+            "id": "nov-09",
+            "dateLabel": "11月9日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "铂金",
+                "rate": 0.73,
+                "isLossComp": false
+              },
+              {
+                "asset": "螺纹钢期货",
+                "rate": 0.74,
+                "isLossComp": false
+              },
+              {
+                "asset": "铜",
+                "rate": 0.64,
+                "isLossComp": false
+              },
+              {
+                "asset": "白银（XAG）",
+                "rate": 0.65,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "nov-10",
+            "dateLabel": "11月10日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "微型黄金",
+                "rate": 0.73,
+                "isLossComp": false
+              },
+              {
+                "asset": "铂金",
+                "rate": 0.72,
+                "isLossComp": false
+              },
+              {
+                "asset": "黄金",
+                "rate": 0.63,
+                "isLossComp": false
+              },
+              {
+                "asset": "国际铜主连",
+                "rate": 0.62,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "nov-11",
+            "dateLabel": "11月11日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "铂金",
+                "rate": 0.71,
+                "isLossComp": false
+              },
+              {
+                "asset": "螺纹钢期货",
+                "rate": 0.73,
+                "isLossComp": false
+              },
+              {
+                "asset": "白银（XAG）",
+                "rate": 0.64,
+                "isLossComp": false
+              },
+              {
+                "asset": "黄金",
+                "rate": 0.65,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "nov-12",
+            "dateLabel": "11月12日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "黄金现货",
+                "rate": 0.67,
+                "isLossComp": false
+              },
+              {
+                "asset": "铂金",
+                "rate": 0.72,
+                "isLossComp": false
+              },
+              {
+                "asset": "铜",
+                "rate": 0.61,
+                "isLossComp": false
+              },
+              {
+                "asset": "锡",
+                "rate": 0.63,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "nov-13",
+            "dateLabel": "11月13日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "锌",
+                "rate": 0.67,
+                "isLossComp": false
+              },
+              {
+                "asset": "铂金",
+                "rate": 0.63,
+                "isLossComp": false
+              },
+              {
+                "asset": "黄金",
+                "rate": 0.66,
+                "isLossComp": false
+              },
+              {
+                "asset": "钯金",
+                "rate": 0.65,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "nov-14",
+            "dateLabel": "11月14日",
+            "rowType": "weekend",
+            "sessions": [
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": 0.5,
+            "weekendBonusLossComp": true,
+            "weekendFinanceRate": 0.3
+          },
+          {
+            "id": "nov-15",
+            "dateLabel": "11月15日",
+            "rowType": "weekend",
+            "sessions": [
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": 0.69,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": 0.3
+          },
+          {
+            "id": "nov-16",
+            "dateLabel": "11月16日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "黄金现货",
+                "rate": 0.65,
+                "isLossComp": false
+              },
+              {
+                "asset": "铂金",
+                "rate": 0.66,
+                "isLossComp": false
+              },
+              {
+                "asset": "白银",
+                "rate": 0.63,
+                "isLossComp": false
+              },
+              {
+                "asset": "胶合板",
+                "rate": 0.62,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "nov-17",
+            "dateLabel": "11月17日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "螺纹钢期货",
+                "rate": 0.62,
+                "isLossComp": false
+              },
+              {
+                "asset": "黄金现货",
+                "rate": 0.61,
+                "isLossComp": false
+              },
+              {
+                "asset": "铜",
+                "rate": 0.62,
+                "isLossComp": false
+              },
+              {
+                "asset": "国际铜主连",
+                "rate": 0.63,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "nov-18",
+            "dateLabel": "11月18日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "黄金",
+                "rate": 0.66,
+                "isLossComp": false
+              },
+              {
+                "asset": "铂金",
+                "rate": 0.62,
+                "isLossComp": false
+              },
+              {
+                "asset": "白银（XAG）",
+                "rate": 0.72,
+                "isLossComp": false
+              },
+              {
+                "asset": "钯金",
+                "rate": 0.68,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "nov-19",
+            "dateLabel": "11月19日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "黄金现货",
+                "rate": 0.66,
+                "isLossComp": false
+              },
+              {
+                "asset": "铝",
+                "rate": 0.61,
+                "isLossComp": false
+              },
+              {
+                "asset": "微型黄金",
+                "rate": 0.63,
+                "isLossComp": false
+              },
+              {
+                "asset": "铂金",
+                "rate": 0.64,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "nov-20",
+            "dateLabel": "11月20日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "螺纹钢期货",
+                "rate": 0.5,
+                "isLossComp": true
+              },
+              {
+                "asset": "黄金现货",
+                "rate": 0.68,
+                "isLossComp": false
+              },
+              {
+                "asset": "白银",
+                "rate": 0.59,
+                "isLossComp": false
+              },
+              {
+                "asset": "胶合板",
+                "rate": 0.68,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "nov-21",
+            "dateLabel": "11月21日",
+            "rowType": "weekend",
+            "sessions": [
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": 0.5,
+            "weekendBonusLossComp": true,
+            "weekendFinanceRate": 0.3
+          },
+          {
+            "id": "nov-22",
+            "dateLabel": "11月22日",
+            "rowType": "weekend",
+            "sessions": [
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": 0.5,
+            "weekendBonusLossComp": true,
+            "weekendFinanceRate": 0.3
+          },
+          {
+            "id": "nov-23",
+            "dateLabel": "11月23日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "黄金现货",
+                "rate": 0.66,
+                "isLossComp": false
+              },
+              {
+                "asset": "螺纹钢期货",
+                "rate": 0.62,
+                "isLossComp": false
+              },
+              {
+                "asset": "白银",
+                "rate": 0.65,
+                "isLossComp": false
+              },
+              {
+                "asset": "铝",
+                "rate": 0.64,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "nov-24",
+            "dateLabel": "11月24日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "锡",
+                "rate": 0.59,
+                "isLossComp": false
+              },
+              {
+                "asset": "铂金",
+                "rate": 0.73,
+                "isLossComp": false
+              },
+              {
+                "asset": "胶合板",
+                "rate": 0.62,
+                "isLossComp": false
+              },
+              {
+                "asset": "白银（XAG）",
+                "rate": 0.63,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "nov-25",
+            "dateLabel": "11月25日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "白银",
+                "rate": 0.58,
+                "isLossComp": false
+              },
+              {
+                "asset": "铂金",
+                "rate": 0.68,
+                "isLossComp": false
+              },
+              {
+                "asset": "黄金",
+                "rate": 0.59,
+                "isLossComp": false
+              },
+              {
+                "asset": "微型黄金",
+                "rate": 0.55,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "nov-26",
+            "dateLabel": "11月26日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "胶合板",
+                "rate": 0.59,
+                "isLossComp": false
+              },
+              {
+                "asset": "国际铜主连",
+                "rate": 0.64,
+                "isLossComp": false
+              },
+              {
+                "asset": "白银（XAG）",
+                "rate": 0.69,
+                "isLossComp": false
+              },
+              {
+                "asset": "锡",
+                "rate": 0.75,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "nov-27",
+            "dateLabel": "11月27日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "黄金",
+                "rate": 0.59,
+                "isLossComp": false
+              },
+              {
+                "asset": "铝",
+                "rate": 0.57,
+                "isLossComp": false
+              },
+              {
+                "asset": "锡",
+                "rate": 0.67,
+                "isLossComp": false
+              },
+              {
+                "asset": "微型黄金",
+                "rate": 0.64,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "nov-28",
+            "dateLabel": "11月28日",
+            "rowType": "weekend",
+            "sessions": [
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": 0.65,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": 0.3
+          },
+          {
+            "id": "nov-29",
+            "dateLabel": "11月29日",
+            "rowType": "weekend",
+            "sessions": [
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "nov-30",
+            "dateLabel": "11月30日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          }
+        ],
+        "plans": [
+          {
+            "id": "plan-12000",
+            "name": "12,000 本金方案",
+            "basePrincipal": 12000,
+            "tiers": {
+              "regular": {
+                "rowNotes": {
+                  "nov-01": {
+                    "openingAdjustment": 24000,
+                    "remark": "增配金额24000"
+                  },
+                  "nov-06": {
+                    "closingAdjustment": -24000,
+                    "remark": "收回增配金额24000"
+                  }
+                }
+              },
+              "promoter": {
+                "rowNotes": {
+                  "nov-01": {
+                    "openingAdjustment": 26200,
+                    "remark": "增配金额24000+推荐奖励2200"
+                  },
+                  "nov-06": {
+                    "closingAdjustment": -24000,
+                    "remark": "收回增配金额24000"
+                  }
+                }
+              },
+              "partner": {
+                "rowNotes": {
+                  "nov-01": {
+                    "openingAdjustment": 37600,
+                    "remark": "增配金额24000+当月分享5人推荐奖励共13600"
+                  },
+                  "nov-06": {
+                    "closingAdjustment": -24000,
+                    "remark": "收回增配金额24000"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "id": "plan-16000",
+            "name": "16,000 本金方案",
+            "basePrincipal": 16000,
+            "tiers": {
+              "regular": {
+                "rowNotes": {
+                  "nov-01": {
+                    "openingAdjustment": 32000,
+                    "remark": "增配金额32000"
+                  },
+                  "nov-06": {
+                    "closingAdjustment": -32000,
+                    "remark": "收回增配金额32000"
+                  }
+                }
+              },
+              "promoter": {
+                "rowNotes": {
+                  "nov-01": {
+                    "openingAdjustment": 35000,
+                    "remark": "增配金额32000+推荐奖励3000"
+                  },
+                  "nov-06": {
+                    "closingAdjustment": -32000,
+                    "remark": "收回增配金额32000"
+                  }
+                }
+              },
+              "partner": {
+                "rowNotes": {
+                  "nov-01": {
+                    "openingAdjustment": 52600,
+                    "remark": "增配金额32000+当月分享5人推荐奖励共20600"
+                  },
+                  "nov-06": {
+                    "closingAdjustment": -32000,
+                    "remark": "收回增配金额32000"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "2026-12",
+        "year": 2026,
+        "month": 12,
+        "monthLabel": "12月",
+        "startMode": "fresh",
+        "marketRows": [
+          {
+            "id": "2026-12-01",
+            "dateLabel": "12月1日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "2026-12-02",
+            "dateLabel": "12月2日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "2026-12-03",
+            "dateLabel": "12月3日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "2026-12-04",
+            "dateLabel": "12月4日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "2026-12-05",
+            "dateLabel": "12月5日",
+            "rowType": "weekend",
+            "sessions": [
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "2026-12-06",
+            "dateLabel": "12月6日",
+            "rowType": "weekend",
+            "sessions": [
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "2026-12-07",
+            "dateLabel": "12月7日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "2026-12-08",
+            "dateLabel": "12月8日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "2026-12-09",
+            "dateLabel": "12月9日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "2026-12-10",
+            "dateLabel": "12月10日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "2026-12-11",
+            "dateLabel": "12月11日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "2026-12-12",
+            "dateLabel": "12月12日",
+            "rowType": "weekend",
+            "sessions": [
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "2026-12-13",
+            "dateLabel": "12月13日",
+            "rowType": "weekend",
+            "sessions": [
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "2026-12-14",
+            "dateLabel": "12月14日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "2026-12-15",
+            "dateLabel": "12月15日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "2026-12-16",
+            "dateLabel": "12月16日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "2026-12-17",
+            "dateLabel": "12月17日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "2026-12-18",
+            "dateLabel": "12月18日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "2026-12-19",
+            "dateLabel": "12月19日",
+            "rowType": "weekend",
+            "sessions": [
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "2026-12-20",
+            "dateLabel": "12月20日",
+            "rowType": "weekend",
+            "sessions": [
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "2026-12-21",
+            "dateLabel": "12月21日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "2026-12-22",
+            "dateLabel": "12月22日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "2026-12-23",
+            "dateLabel": "12月23日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "2026-12-24",
+            "dateLabel": "12月24日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "2026-12-25",
+            "dateLabel": "12月25日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "2026-12-26",
+            "dateLabel": "12月26日",
+            "rowType": "weekend",
+            "sessions": [
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "2026-12-27",
+            "dateLabel": "12月27日",
+            "rowType": "weekend",
+            "sessions": [
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "2026-12-28",
+            "dateLabel": "12月28日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "2026-12-29",
+            "dateLabel": "12月29日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "2026-12-30",
+            "dateLabel": "12月30日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          },
+          {
+            "id": "2026-12-31",
+            "dateLabel": "12月31日",
+            "rowType": "trading",
+            "sessions": [
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              },
+              {
+                "asset": "",
+                "rate": null,
+                "isLossComp": false
+              }
+            ],
+            "weekendBonusRate": null,
+            "weekendBonusLossComp": false,
+            "weekendFinanceRate": null
+          }
+        ],
+        "plans": [
+          {
+            "id": "plan-12000",
+            "name": "12,000 本金方案",
+            "basePrincipal": 12000,
+            "tiers": {
+              "regular": {
+                "rowNotes": {
+                  "2026-12-01": {
+                    "openingAdjustment": 24000,
+                    "remark": "增配金额24000"
+                  },
+                  "2026-12-06": {
+                    "closingAdjustment": -24000,
+                    "remark": "收回增配金额24000"
+                  }
+                }
+              },
+              "promoter": {
+                "rowNotes": {
+                  "2026-12-01": {
+                    "openingAdjustment": 26200,
+                    "remark": "增配金额24000+推荐奖励2200"
+                  },
+                  "2026-12-06": {
+                    "closingAdjustment": -24000,
+                    "remark": "收回增配金额24000"
+                  }
+                }
+              },
+              "partner": {
+                "rowNotes": {
+                  "2026-12-01": {
+                    "openingAdjustment": 37600,
+                    "remark": "增配金额24000+当月分享5人推荐奖励共13600"
+                  },
+                  "2026-12-06": {
+                    "closingAdjustment": -24000,
+                    "remark": "收回增配金额24000"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "id": "plan-16000",
+            "name": "16,000 本金方案",
+            "basePrincipal": 16000,
+            "tiers": {
+              "regular": {
+                "rowNotes": {
+                  "2026-12-01": {
+                    "openingAdjustment": 32000,
+                    "remark": "增配金额32000"
+                  },
+                  "2026-12-06": {
+                    "closingAdjustment": -32000,
+                    "remark": "收回增配金额32000"
+                  }
+                }
+              },
+              "promoter": {
+                "rowNotes": {
+                  "2026-12-01": {
+                    "openingAdjustment": 35000,
+                    "remark": "增配金额32000+推荐奖励3000"
+                  },
+                  "2026-12-06": {
+                    "closingAdjustment": -32000,
+                    "remark": "收回增配金额32000"
+                  }
+                }
+              },
+              "partner": {
+                "rowNotes": {
+                  "2026-12-01": {
+                    "openingAdjustment": 52600,
+                    "remark": "增配金额32000+当月分享5人推荐奖励共20600"
+                  },
+                  "2026-12-06": {
+                    "closingAdjustment": -32000,
+                    "remark": "收回增配金额32000"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "marketRows": [
+      {
+        "id": "nov-01",
+        "dateLabel": "11月1日",
+        "rowType": "weekend",
+        "sessions": [
+          {
+            "asset": "",
+            "rate": null,
+            "isLossComp": false
+          },
+          {
+            "asset": "",
+            "rate": null,
+            "isLossComp": false
+          },
+          {
+            "asset": "",
+            "rate": null,
+            "isLossComp": false
+          },
+          {
+            "asset": "",
+            "rate": null,
+            "isLossComp": false
+          }
+        ],
+        "weekendBonusRate": 0.65,
+        "weekendBonusLossComp": false,
+        "weekendFinanceRate": 0.3
+      },
+      {
+        "id": "nov-02",
+        "dateLabel": "11月2日",
+        "rowType": "trading",
+        "sessions": [
+          {
+            "asset": "螺纹钢期货",
+            "rate": 0.76,
+            "isLossComp": false
+          },
+          {
+            "asset": "铂金",
+            "rate": 0.77,
+            "isLossComp": false
+          },
+          {
+            "asset": "白银",
+            "rate": 0.64,
+            "isLossComp": false
+          },
+          {
+            "asset": "黄金",
+            "rate": 0.62,
+            "isLossComp": false
+          }
+        ],
+        "weekendBonusRate": null,
+        "weekendBonusLossComp": false,
+        "weekendFinanceRate": null
+      },
+      {
+        "id": "nov-03",
+        "dateLabel": "11月3日",
+        "rowType": "trading",
+        "sessions": [
+          {
+            "asset": "白银（XAG）",
+            "rate": 0.75,
+            "isLossComp": false
+          },
+          {
+            "asset": "铂金",
+            "rate": 0.76,
+            "isLossComp": false
+          },
+          {
+            "asset": "黄金现货",
+            "rate": 0.63,
+            "isLossComp": false
+          },
+          {
+            "asset": "铜",
+            "rate": 0.62,
+            "isLossComp": false
+          }
+        ],
+        "weekendBonusRate": null,
+        "weekendBonusLossComp": false,
+        "weekendFinanceRate": null
+      },
+      {
+        "id": "nov-04",
+        "dateLabel": "11月4日",
+        "rowType": "trading",
+        "sessions": [
+          {
+            "asset": "铝",
+            "rate": 0.77,
+            "isLossComp": false
+          },
+          {
+            "asset": "铂金",
+            "rate": 0.75,
+            "isLossComp": false
+          },
+          {
+            "asset": "胶合板",
+            "rate": 0.62,
+            "isLossComp": false
+          },
+          {
+            "asset": "黄金现货",
+            "rate": 0.65,
+            "isLossComp": false
+          }
+        ],
+        "weekendBonusRate": null,
+        "weekendBonusLossComp": false,
+        "weekendFinanceRate": null
+      },
+      {
+        "id": "nov-05",
+        "dateLabel": "11月5日",
+        "rowType": "trading",
+        "sessions": [
+          {
+            "asset": "螺纹钢期货",
+            "rate": 0.78,
+            "isLossComp": false
+          },
+          {
+            "asset": "铂金",
+            "rate": 0.74,
+            "isLossComp": false
+          },
+          {
+            "asset": "白银（XAG）",
+            "rate": 0.66,
+            "isLossComp": false
+          },
+          {
+            "asset": "黄金",
+            "rate": 0.64,
+            "isLossComp": false
+          }
+        ],
+        "weekendBonusRate": null,
+        "weekendBonusLossComp": false,
+        "weekendFinanceRate": null
+      },
+      {
+        "id": "nov-06",
+        "dateLabel": "11月6日",
+        "rowType": "trading",
+        "sessions": [
+          {
+            "asset": "白银",
+            "rate": 0.73,
+            "isLossComp": false
+          },
+          {
+            "asset": "黄金现货",
+            "rate": 0.76,
+            "isLossComp": false
+          },
+          {
+            "asset": "铝",
+            "rate": 0.63,
+            "isLossComp": false
+          },
+          {
+            "asset": "微型黄金",
+            "rate": 0.65,
+            "isLossComp": false
+          }
+        ],
+        "weekendBonusRate": null,
+        "weekendBonusLossComp": false,
+        "weekendFinanceRate": null
+      },
+      {
+        "id": "nov-07",
+        "dateLabel": "11月7日",
+        "rowType": "weekend",
+        "sessions": [
+          {
+            "asset": "",
+            "rate": null,
+            "isLossComp": false
+          },
+          {
+            "asset": "",
+            "rate": null,
+            "isLossComp": false
+          },
+          {
+            "asset": "",
+            "rate": null,
+            "isLossComp": false
+          },
+          {
+            "asset": "",
+            "rate": null,
+            "isLossComp": false
+          }
+        ],
+        "weekendBonusRate": 0.71,
+        "weekendBonusLossComp": false,
+        "weekendFinanceRate": 0.3
+      },
+      {
+        "id": "nov-08",
+        "dateLabel": "11月8日",
+        "rowType": "weekend",
+        "sessions": [
+          {
+            "asset": "",
+            "rate": null,
+            "isLossComp": false
+          },
+          {
+            "asset": "",
+            "rate": null,
+            "isLossComp": false
+          },
+          {
+            "asset": "",
+            "rate": null,
+            "isLossComp": false
+          },
+          {
+            "asset": "",
+            "rate": null,
+            "isLossComp": false
+          }
+        ],
+        "weekendBonusRate": 0.63,
+        "weekendBonusLossComp": false,
+        "weekendFinanceRate": 0.3
+      },
+      {
+        "id": "nov-09",
+        "dateLabel": "11月9日",
+        "rowType": "trading",
+        "sessions": [
+          {
+            "asset": "铂金",
+            "rate": 0.73,
+            "isLossComp": false
+          },
+          {
+            "asset": "螺纹钢期货",
+            "rate": 0.74,
+            "isLossComp": false
+          },
+          {
+            "asset": "铜",
+            "rate": 0.64,
+            "isLossComp": false
+          },
+          {
+            "asset": "白银（XAG）",
+            "rate": 0.65,
+            "isLossComp": false
+          }
+        ],
+        "weekendBonusRate": null,
+        "weekendBonusLossComp": false,
+        "weekendFinanceRate": null
+      },
+      {
+        "id": "nov-10",
+        "dateLabel": "11月10日",
+        "rowType": "trading",
+        "sessions": [
+          {
+            "asset": "微型黄金",
+            "rate": 0.73,
+            "isLossComp": false
+          },
+          {
+            "asset": "铂金",
+            "rate": 0.72,
+            "isLossComp": false
+          },
+          {
+            "asset": "黄金",
+            "rate": 0.63,
+            "isLossComp": false
+          },
+          {
+            "asset": "国际铜主连",
+            "rate": 0.62,
+            "isLossComp": false
+          }
+        ],
+        "weekendBonusRate": null,
+        "weekendBonusLossComp": false,
+        "weekendFinanceRate": null
+      },
+      {
+        "id": "nov-11",
+        "dateLabel": "11月11日",
+        "rowType": "trading",
+        "sessions": [
+          {
+            "asset": "铂金",
+            "rate": 0.71,
+            "isLossComp": false
+          },
+          {
+            "asset": "螺纹钢期货",
+            "rate": 0.73,
+            "isLossComp": false
+          },
+          {
+            "asset": "白银（XAG）",
+            "rate": 0.64,
+            "isLossComp": false
+          },
+          {
+            "asset": "黄金",
+            "rate": 0.65,
+            "isLossComp": false
+          }
+        ],
+        "weekendBonusRate": null,
+        "weekendBonusLossComp": false,
+        "weekendFinanceRate": null
+      },
+      {
+        "id": "nov-12",
+        "dateLabel": "11月12日",
+        "rowType": "trading",
+        "sessions": [
+          {
+            "asset": "黄金现货",
+            "rate": 0.67,
+            "isLossComp": false
+          },
+          {
+            "asset": "铂金",
+            "rate": 0.72,
+            "isLossComp": false
+          },
+          {
+            "asset": "铜",
+            "rate": 0.61,
+            "isLossComp": false
+          },
+          {
+            "asset": "锡",
+            "rate": 0.63,
+            "isLossComp": false
+          }
+        ],
+        "weekendBonusRate": null,
+        "weekendBonusLossComp": false,
+        "weekendFinanceRate": null
+      },
+      {
+        "id": "nov-13",
+        "dateLabel": "11月13日",
+        "rowType": "trading",
+        "sessions": [
+          {
+            "asset": "锌",
+            "rate": 0.67,
+            "isLossComp": false
+          },
+          {
+            "asset": "铂金",
+            "rate": 0.63,
+            "isLossComp": false
+          },
+          {
+            "asset": "黄金",
+            "rate": 0.66,
+            "isLossComp": false
+          },
+          {
+            "asset": "钯金",
+            "rate": 0.65,
+            "isLossComp": false
+          }
+        ],
+        "weekendBonusRate": null,
+        "weekendBonusLossComp": false,
+        "weekendFinanceRate": null
+      },
+      {
+        "id": "nov-14",
+        "dateLabel": "11月14日",
+        "rowType": "weekend",
+        "sessions": [
+          {
+            "asset": "",
+            "rate": null,
+            "isLossComp": false
+          },
+          {
+            "asset": "",
+            "rate": null,
+            "isLossComp": false
+          },
+          {
+            "asset": "",
+            "rate": null,
+            "isLossComp": false
+          },
+          {
+            "asset": "",
+            "rate": null,
+            "isLossComp": false
+          }
+        ],
+        "weekendBonusRate": 0.5,
+        "weekendBonusLossComp": true,
+        "weekendFinanceRate": 0.3
+      },
+      {
+        "id": "nov-15",
+        "dateLabel": "11月15日",
+        "rowType": "weekend",
+        "sessions": [
+          {
+            "asset": "",
+            "rate": null,
+            "isLossComp": false
+          },
+          {
+            "asset": "",
+            "rate": null,
+            "isLossComp": false
+          },
+          {
+            "asset": "",
+            "rate": null,
+            "isLossComp": false
+          },
+          {
+            "asset": "",
+            "rate": null,
+            "isLossComp": false
+          }
+        ],
+        "weekendBonusRate": 0.69,
+        "weekendBonusLossComp": false,
+        "weekendFinanceRate": 0.3
+      },
+      {
+        "id": "nov-16",
+        "dateLabel": "11月16日",
+        "rowType": "trading",
+        "sessions": [
+          {
+            "asset": "黄金现货",
+            "rate": 0.65,
+            "isLossComp": false
+          },
+          {
+            "asset": "铂金",
+            "rate": 0.66,
+            "isLossComp": false
+          },
+          {
+            "asset": "白银",
+            "rate": 0.63,
+            "isLossComp": false
+          },
+          {
+            "asset": "胶合板",
+            "rate": 0.62,
+            "isLossComp": false
+          }
+        ],
+        "weekendBonusRate": null,
+        "weekendBonusLossComp": false,
+        "weekendFinanceRate": null
+      },
+      {
+        "id": "nov-17",
+        "dateLabel": "11月17日",
+        "rowType": "trading",
+        "sessions": [
+          {
+            "asset": "螺纹钢期货",
+            "rate": 0.62,
+            "isLossComp": false
+          },
+          {
+            "asset": "黄金现货",
+            "rate": 0.61,
+            "isLossComp": false
+          },
+          {
+            "asset": "铜",
+            "rate": 0.62,
+            "isLossComp": false
+          },
+          {
+            "asset": "国际铜主连",
+            "rate": 0.63,
+            "isLossComp": false
+          }
+        ],
+        "weekendBonusRate": null,
+        "weekendBonusLossComp": false,
+        "weekendFinanceRate": null
+      },
+      {
+        "id": "nov-18",
+        "dateLabel": "11月18日",
+        "rowType": "trading",
+        "sessions": [
+          {
+            "asset": "黄金",
+            "rate": 0.66,
+            "isLossComp": false
+          },
+          {
+            "asset": "铂金",
+            "rate": 0.62,
+            "isLossComp": false
+          },
+          {
+            "asset": "白银（XAG）",
+            "rate": 0.72,
+            "isLossComp": false
+          },
+          {
+            "asset": "钯金",
+            "rate": 0.68,
+            "isLossComp": false
+          }
+        ],
+        "weekendBonusRate": null,
+        "weekendBonusLossComp": false,
+        "weekendFinanceRate": null
+      },
+      {
+        "id": "nov-19",
+        "dateLabel": "11月19日",
+        "rowType": "trading",
+        "sessions": [
+          {
+            "asset": "黄金现货",
+            "rate": 0.66,
+            "isLossComp": false
+          },
+          {
+            "asset": "铝",
+            "rate": 0.61,
+            "isLossComp": false
+          },
+          {
+            "asset": "微型黄金",
+            "rate": 0.63,
+            "isLossComp": false
+          },
+          {
+            "asset": "铂金",
+            "rate": 0.64,
+            "isLossComp": false
+          }
+        ],
+        "weekendBonusRate": null,
+        "weekendBonusLossComp": false,
+        "weekendFinanceRate": null
+      },
+      {
+        "id": "nov-20",
+        "dateLabel": "11月20日",
+        "rowType": "trading",
+        "sessions": [
+          {
+            "asset": "螺纹钢期货",
+            "rate": 0.5,
+            "isLossComp": true
+          },
+          {
+            "asset": "黄金现货",
+            "rate": 0.68,
+            "isLossComp": false
+          },
+          {
+            "asset": "白银",
+            "rate": 0.59,
+            "isLossComp": false
+          },
+          {
+            "asset": "胶合板",
+            "rate": 0.68,
+            "isLossComp": false
+          }
+        ],
+        "weekendBonusRate": null,
+        "weekendBonusLossComp": false,
+        "weekendFinanceRate": null
+      },
+      {
+        "id": "nov-21",
+        "dateLabel": "11月21日",
+        "rowType": "weekend",
+        "sessions": [
+          {
+            "asset": "",
+            "rate": null,
+            "isLossComp": false
+          },
+          {
+            "asset": "",
+            "rate": null,
+            "isLossComp": false
+          },
+          {
+            "asset": "",
+            "rate": null,
+            "isLossComp": false
+          },
+          {
+            "asset": "",
+            "rate": null,
+            "isLossComp": false
+          }
+        ],
+        "weekendBonusRate": 0.5,
+        "weekendBonusLossComp": true,
+        "weekendFinanceRate": 0.3
+      },
+      {
+        "id": "nov-22",
+        "dateLabel": "11月22日",
+        "rowType": "weekend",
+        "sessions": [
+          {
+            "asset": "",
+            "rate": null,
+            "isLossComp": false
+          },
+          {
+            "asset": "",
+            "rate": null,
+            "isLossComp": false
+          },
+          {
+            "asset": "",
+            "rate": null,
+            "isLossComp": false
+          },
+          {
+            "asset": "",
+            "rate": null,
+            "isLossComp": false
+          }
+        ],
+        "weekendBonusRate": 0.5,
+        "weekendBonusLossComp": true,
+        "weekendFinanceRate": 0.3
+      },
+      {
+        "id": "nov-23",
+        "dateLabel": "11月23日",
+        "rowType": "trading",
+        "sessions": [
+          {
+            "asset": "黄金现货",
+            "rate": 0.66,
+            "isLossComp": false
+          },
+          {
+            "asset": "螺纹钢期货",
+            "rate": 0.62,
+            "isLossComp": false
+          },
+          {
+            "asset": "白银",
+            "rate": 0.65,
+            "isLossComp": false
+          },
+          {
+            "asset": "铝",
+            "rate": 0.64,
+            "isLossComp": false
+          }
+        ],
+        "weekendBonusRate": null,
+        "weekendBonusLossComp": false,
+        "weekendFinanceRate": null
+      },
+      {
+        "id": "nov-24",
+        "dateLabel": "11月24日",
+        "rowType": "trading",
+        "sessions": [
+          {
+            "asset": "锡",
+            "rate": 0.59,
+            "isLossComp": false
+          },
+          {
+            "asset": "铂金",
+            "rate": 0.73,
+            "isLossComp": false
+          },
+          {
+            "asset": "胶合板",
+            "rate": 0.62,
+            "isLossComp": false
+          },
+          {
+            "asset": "白银（XAG）",
+            "rate": 0.63,
+            "isLossComp": false
+          }
+        ],
+        "weekendBonusRate": null,
+        "weekendBonusLossComp": false,
+        "weekendFinanceRate": null
+      },
+      {
+        "id": "nov-25",
+        "dateLabel": "11月25日",
+        "rowType": "trading",
+        "sessions": [
+          {
+            "asset": "白银",
+            "rate": 0.58,
+            "isLossComp": false
+          },
+          {
+            "asset": "铂金",
+            "rate": 0.68,
+            "isLossComp": false
+          },
+          {
+            "asset": "黄金",
+            "rate": 0.59,
+            "isLossComp": false
+          },
+          {
+            "asset": "微型黄金",
+            "rate": 0.55,
+            "isLossComp": false
+          }
+        ],
+        "weekendBonusRate": null,
+        "weekendBonusLossComp": false,
+        "weekendFinanceRate": null
+      },
+      {
+        "id": "nov-26",
+        "dateLabel": "11月26日",
+        "rowType": "trading",
+        "sessions": [
+          {
+            "asset": "胶合板",
+            "rate": 0.59,
+            "isLossComp": false
+          },
+          {
+            "asset": "国际铜主连",
+            "rate": 0.64,
+            "isLossComp": false
+          },
+          {
+            "asset": "白银（XAG）",
+            "rate": 0.69,
+            "isLossComp": false
+          },
+          {
+            "asset": "锡",
+            "rate": 0.75,
+            "isLossComp": false
+          }
+        ],
+        "weekendBonusRate": null,
+        "weekendBonusLossComp": false,
+        "weekendFinanceRate": null
+      },
+      {
+        "id": "nov-27",
+        "dateLabel": "11月27日",
+        "rowType": "trading",
+        "sessions": [
+          {
+            "asset": "黄金",
+            "rate": 0.59,
+            "isLossComp": false
+          },
+          {
+            "asset": "铝",
+            "rate": 0.57,
+            "isLossComp": false
+          },
+          {
+            "asset": "锡",
+            "rate": 0.67,
+            "isLossComp": false
+          },
+          {
+            "asset": "微型黄金",
+            "rate": 0.64,
+            "isLossComp": false
+          }
+        ],
+        "weekendBonusRate": null,
+        "weekendBonusLossComp": false,
+        "weekendFinanceRate": null
+      },
+      {
+        "id": "nov-28",
+        "dateLabel": "11月28日",
+        "rowType": "weekend",
+        "sessions": [
+          {
+            "asset": "",
+            "rate": null,
+            "isLossComp": false
+          },
+          {
+            "asset": "",
+            "rate": null,
+            "isLossComp": false
+          },
+          {
+            "asset": "",
+            "rate": null,
+            "isLossComp": false
+          },
+          {
+            "asset": "",
+            "rate": null,
+            "isLossComp": false
+          }
+        ],
+        "weekendBonusRate": 0.65,
+        "weekendBonusLossComp": false,
+        "weekendFinanceRate": 0.3
+      },
+      {
+        "id": "nov-29",
+        "dateLabel": "11月29日",
+        "rowType": "weekend",
+        "sessions": [
+          {
+            "asset": "",
+            "rate": null,
+            "isLossComp": false
+          },
+          {
+            "asset": "",
+            "rate": null,
+            "isLossComp": false
+          },
+          {
+            "asset": "",
+            "rate": null,
+            "isLossComp": false
+          },
+          {
+            "asset": "",
+            "rate": null,
+            "isLossComp": false
+          }
+        ],
+        "weekendBonusRate": null,
+        "weekendBonusLossComp": false,
+        "weekendFinanceRate": null
+      },
+      {
+        "id": "nov-30",
+        "dateLabel": "11月30日",
+        "rowType": "trading",
+        "sessions": [
+          {
+            "asset": "",
+            "rate": null,
+            "isLossComp": false
+          },
+          {
+            "asset": "",
+            "rate": null,
+            "isLossComp": false
+          },
+          {
+            "asset": "",
+            "rate": null,
+            "isLossComp": false
+          },
+          {
+            "asset": "",
+            "rate": null,
+            "isLossComp": false
+          }
+        ],
+        "weekendBonusRate": null,
+        "weekendBonusLossComp": false,
+        "weekendFinanceRate": null
+      }
+    ],
+    "plans": [
+      {
+        "id": "plan-12000",
+        "name": "12,000 本金方案",
+        "basePrincipal": 12000,
+        "tiers": {
+          "regular": {
+            "rowNotes": {
+              "nov-01": {
+                "openingAdjustment": 24000,
+                "remark": "增配金额24000"
+              },
+              "nov-06": {
+                "closingAdjustment": -24000,
+                "remark": "收回增配金额24000"
+              }
+            }
+          },
+          "promoter": {
+            "rowNotes": {
+              "nov-01": {
+                "openingAdjustment": 26200,
+                "remark": "增配金额24000+推荐奖励2200"
+              },
+              "nov-06": {
+                "closingAdjustment": -24000,
+                "remark": "收回增配金额24000"
+              }
+            }
+          },
+          "partner": {
+            "rowNotes": {
+              "nov-01": {
+                "openingAdjustment": 37600,
+                "remark": "增配金额24000+当月分享5人推荐奖励共13600"
+              },
+              "nov-06": {
+                "closingAdjustment": -24000,
+                "remark": "收回增配金额24000"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "plan-16000",
+        "name": "16,000 本金方案",
+        "basePrincipal": 16000,
+        "tiers": {
+          "regular": {
+            "rowNotes": {
+              "nov-01": {
+                "openingAdjustment": 32000,
+                "remark": "增配金额32000"
+              },
+              "nov-06": {
+                "closingAdjustment": -32000,
+                "remark": "收回增配金额32000"
+              }
+            }
+          },
+          "promoter": {
+            "rowNotes": {
+              "nov-01": {
+                "openingAdjustment": 35000,
+                "remark": "增配金额32000+推荐奖励3000"
+              },
+              "nov-06": {
+                "closingAdjustment": -32000,
+                "remark": "收回增配金额32000"
+              }
+            }
+          },
+          "partner": {
+            "rowNotes": {
+              "nov-01": {
+                "openingAdjustment": 52600,
+                "remark": "增配金额32000+当月分享5人推荐奖励共20600"
+              },
+              "nov-06": {
+                "closingAdjustment": -32000,
+                "remark": "收回增配金额32000"
+              }
+            }
+          }
+        }
+      }
+    ]
+  }
+}

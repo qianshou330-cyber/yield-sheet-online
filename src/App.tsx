@@ -18,8 +18,11 @@ import {
   CLIENT_ID,
   encodeShareHash,
   exportWorkbookToJsonFile,
+  flushGitHubSyncNow,
   getLastLocalWriteError,
+  hasPendingGitHubSync,
   parseBackupJsonText,
+  subscribeConnectionInfo,
   subscribeEvents,
   type StorageConnectionInfo,
 } from './api/client.ts';
@@ -111,6 +114,7 @@ export function App() {
   const cardRef = useRef<HTMLDivElement>(null);
   const versionRef = useRef(0);
   const savingRef = useRef(false);
+  const readonlyWarnedRef = useRef(false);
 
   useEffect(() => {
     versionRef.current = version;
@@ -119,6 +123,12 @@ export function App() {
   useEffect(() => {
     savingRef.current = saving;
   }, [saving]);
+
+  useEffect(() => {
+    return subscribeConnectionInfo((info) => {
+      setConnection(info);
+    });
+  }, []);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -164,12 +174,13 @@ export function App() {
     });
   }, []);
 
-  // Load workbook & subscribe to live updates (re-runs whenever user updates cloud backend URL)
+  // Load workbook & subscribe to live updates (re-runs whenever user updates cloud backend/GitHub settings)
   useEffect(() => {
     let active = true;
     setLoadError(null);
 
     const refreshFromCloudIfStale = async () => {
+      if (hasPendingGitHubSync()) return;
       try {
         const snap = await api.getWorkbook();
         if (!active) return;
@@ -238,7 +249,11 @@ export function App() {
               nonce: Date.now(),
             });
           }
-          showToast(`协作者实时更新：${evt.summary}`);
+          showToast(
+            evt.clientId === 'github-remote'
+              ? `已从 GitHub 云端同步最新版本：${evt.summary}`
+              : `协作者实时更新：${evt.summary}`,
+          );
         }
       },
     });
@@ -246,6 +261,8 @@ export function App() {
     const handleVisibilityOrFocus = () => {
       if (document.visibilityState === 'visible') {
         void refreshFromCloudIfStale();
+      } else if (hasPendingGitHubSync()) {
+        void flushGitHubSyncNow();
       }
     };
 
@@ -253,6 +270,12 @@ export function App() {
       const activeEl = document.activeElement;
       if (activeEl instanceof HTMLInputElement && activeEl.classList.contains('inline-input')) {
         activeEl.blur();
+      }
+      if (hasPendingGitHubSync()) {
+        void flushGitHubSyncNow();
+        e.preventDefault();
+        e.returnValue = '';
+        return;
       }
       if (savingRef.current) {
         e.preventDefault();
@@ -292,8 +315,18 @@ export function App() {
         applyServerSnapshot(res);
         setConnection((prev) => ({
           ...prev,
-          localWriteError: prev.mode === 'local' ? getLastLocalWriteError() : null,
+          localWriteError: prev.mode !== 'server' ? getLastLocalWriteError() : null,
         }));
+        if (
+          connection.mode === 'github' &&
+          !connection.githubCanWrite &&
+          !readonlyWarnedRef.current
+        ) {
+          readonlyWarnedRef.current = true;
+          showToast(
+            '当前未填 GitHub Token，修改暂存在本机；点击顶部状态栏填 1 次 Token 即可自动保存到 GitHub 仓库',
+          );
+        }
         if (flashRowId) {
           setFlashRow({ rowId: flashRowId, kind: 'local', nonce: Date.now() });
         }
@@ -302,7 +335,7 @@ export function App() {
         const msg = err instanceof Error ? err.message : '保存失败，请重试';
         setConnection((prev) => ({
           ...prev,
-          localWriteError: prev.mode === 'local' ? getLastLocalWriteError() : prev.localWriteError,
+          localWriteError: prev.mode !== 'server' ? getLastLocalWriteError() : prev.localWriteError,
         }));
         showToast(msg);
         return null;
@@ -310,7 +343,7 @@ export function App() {
         setSaving(false);
       }
     },
-    [workbook, pushUndo, applyServerSnapshot, showToast],
+    [workbook, connection.mode, connection.githubCanWrite, pushUndo, applyServerSnapshot, showToast],
   );
 
   const months = useMemo(() => (workbook ? getWorkbookMonths(workbook) : []), [workbook]);
@@ -455,6 +488,8 @@ export function App() {
         if (connection.apiBase && connection.apiBase !== window.location.origin) {
           shareUrl += `?api=${encodeURIComponent(connection.apiBase)}`;
         }
+      } else if (connection.mode === 'github' && !connection.hasUnsyncedLocalEdits) {
+        // Viewers automatically pull latest data/workbook.json directly from GitHub
       } else {
         const hash = await encodeShareHash(workbook);
         shareUrl += hash;
@@ -463,7 +498,9 @@ export function App() {
       showToast(
         connection.mode === 'server'
           ? '云端协作链接已复制，发给任何人打开即可实时查看和共同编辑'
-          : '已复制带完整数据的分享链接（注：纯静态模式发给他人需通过此链接导入，建议接入免费云端）',
+          : connection.mode === 'github' && !connection.hasUnsyncedLocalEdits
+            ? '链接已复制，任何人打开都会自动拉取 GitHub 云端最新数据'
+            : '已复制带完整数据的分享链接，对方打开即可导入同步',
       );
     } catch {
       showToast('浏览器未授权剪贴板，请直接复制地址栏链接');
@@ -787,8 +824,7 @@ export function App() {
         <TopHeader
           title={activeSheet.title}
           onTitleChange={handleTitleChange}
-          storageMode={connection.mode}
-          storageError={connection.localWriteError}
+          connection={connection}
           connected={connected}
           saving={saving}
           onlineCount={onlineCount}

@@ -18,14 +18,13 @@ import {
   Upload,
 } from 'lucide-react';
 import type { NumberFormatMode, RoundingMode, TableAlignMode } from '../../shared/types.ts';
-import type { StorageMode } from '../api/client.ts';
+import type { StorageConnectionInfo } from '../api/client.ts';
 import { formatTimeClock } from '../utils/format.ts';
 
 interface TopHeaderProps {
   title: string;
   onTitleChange: (nextTitle: string) => void;
-  storageMode: StorageMode;
-  storageError: string | null;
+  connection: StorageConnectionInfo;
   connected: boolean;
   saving: boolean;
   onlineCount: number;
@@ -58,8 +57,7 @@ interface TopHeaderProps {
 export function TopHeader({
   title,
   onTitleChange,
-  storageMode,
-  storageError,
+  connection,
   connected,
   saving,
   onlineCount,
@@ -120,12 +118,13 @@ export function TopHeader({
   let syncLabel: string;
   let syncDotClass = '';
   let syncPillVariant = '';
+  let syncTooltip: string;
 
-  if (saving) {
-    syncLabel = storageMode === 'server' ? '云端保存中…' : '保存中…';
-    syncDotClass = 'saving';
-  } else if (storageMode === 'server') {
-    if (connected) {
+  if (connection.mode === 'server') {
+    if (saving) {
+      syncLabel = '云端保存中…';
+      syncDotClass = 'saving';
+    } else if (connected) {
       syncLabel = `云端自动保存 · ${Math.max(1, onlineCount)} 人在线`;
       syncDotClass = '';
       syncPillVariant = 'cloud-ok';
@@ -134,14 +133,45 @@ export function TopHeader({
       syncDotClass = 'offline';
       syncPillVariant = 'cloud-err';
     }
-  } else if (storageError) {
+    syncTooltip = '已连接云端数据库：全员实时同步并持久保存，点击查看或修改云端配置';
+  } else if (connection.mode === 'github') {
+    if (
+      saving ||
+      connection.githubSyncStatus === 'syncing' ||
+      connection.githubSyncStatus === 'pending'
+    ) {
+      syncLabel = '正在同步至 GitHub…';
+      syncDotClass = 'saving';
+      syncPillVariant = 'local-warn';
+      syncTooltip = `正在将最新改动写入 ${connection.githubRepo}`;
+    } else if (connection.githubSyncStatus === 'error') {
+      syncLabel = 'GitHub 同步失败 · 点击排查';
+      syncDotClass = 'offline';
+      syncPillVariant = 'cloud-err';
+      syncTooltip = connection.githubSyncError || '点击检查 GitHub Token 或网络设置';
+    } else if (connection.githubCanWrite) {
+      syncLabel = 'GitHub 云端自动保存';
+      syncDotClass = '';
+      syncPillVariant = 'cloud-ok';
+      syncTooltip = `已连接 ${connection.githubRepo}，每次修改自动保存至仓库，跨设备/微信打开自动加载最新数据`;
+    } else {
+      syncLabel = connection.hasUnsyncedLocalEdits
+        ? '未填 Token · 点此上传云端'
+        : 'GitHub 云端已同步 · 填 Token 可保存';
+      syncDotClass = 'saving';
+      syncPillVariant = 'local-warn';
+      syncTooltip = `已自动从 ${connection.githubRepo} 拉取最新数据；点击填入 1 次 GitHub Token 即可开启编辑自动保存上云`;
+    }
+  } else if (connection.localWriteError) {
     syncLabel = '本地保存失败';
     syncDotClass = 'offline';
     syncPillVariant = 'cloud-err';
+    syncTooltip = connection.localWriteError;
   } else {
     syncLabel = '仅本机暂存 · 未连云端';
     syncDotClass = 'saving';
     syncPillVariant = 'local-warn';
+    syncTooltip = '当前未开启云端同步，点击开启 GitHub 仓库直连或接入云端后端';
   }
 
   return (
@@ -216,11 +246,7 @@ export function TopHeader({
           role="status"
           aria-live="polite"
           onClick={onOpenCloudConfig}
-          title={
-            storageMode === 'server'
-              ? '已连接云端数据库：全员实时同步并持久保存，点击查看或修改云端地址'
-              : '当前未连云端，数据仅保存在本机浏览器！点击配置免费云端数据库实现跨设备自动保存'
-          }
+          title={syncTooltip}
         >
           <span className={`sync-dot ${syncDotClass}`} />
           <span>{syncLabel}</span>
@@ -242,8 +268,8 @@ export function TopHeader({
           className="header-btn"
           onClick={onCopyShareLink}
           title={
-            storageMode === 'server'
-              ? '复制当前云端协作链接发给同事或客户直接打开查看/编辑'
+            connection.mode === 'server' || connection.mode === 'github'
+              ? '复制当前在线链接发给同事或客户，对方打开即自动拉取最新云端数据'
               : '将当前编辑好的全部数据打包进分享链接并复制，发给他人打开即导入'
           }
         >
