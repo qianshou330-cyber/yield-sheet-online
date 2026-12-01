@@ -7,6 +7,8 @@ import {
 } from '../../shared/releaseNotes.ts';
 
 interface ReleaseNotesModalProps {
+  theme?: 'classic' | 'obsidian';
+  onTryObsidian?: () => void;
   onClose: () => void;
 }
 
@@ -58,7 +60,11 @@ function ReleaseEntryBody({ entry }: { entry: ReleaseNoteEntry }) {
   );
 }
 
-export function ReleaseNotesModal({ onClose }: ReleaseNotesModalProps) {
+export function ReleaseNotesModal({
+  theme = 'classic',
+  onTryObsidian,
+  onClose,
+}: ReleaseNotesModalProps) {
   const [showPast, setShowPast] = useState(false);
   const latest = LATEST_RELEASE_NOTE;
   const pastReleases = RELEASE_NOTES.slice(1);
@@ -132,18 +138,34 @@ export function ReleaseNotesModal({ onClose }: ReleaseNotesModalProps) {
           )}
         </div>
 
-        <div className="modal-footer" style={{ justifyContent: 'space-between' }}>
+        <div className="modal-footer" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
           <span className="release-footer-hint">
             关闭后可随时在右上角「设置 → 更新说明」重新查看
           </span>
-          <button
-            type="button"
-            id="release-notes-ack-btn"
-            className="btn-primary"
-            onClick={onClose}
-          >
-            我知道了，开始使用
-          </button>
+          <div className="release-footer-actions">
+            {theme === 'classic' && onTryObsidian && (
+              <button
+                type="button"
+                id="release-try-obsidian-btn"
+                className="btn-obsidian-try"
+                onClick={() => {
+                  onTryObsidian();
+                  onClose();
+                }}
+              >
+                <Sparkles size={14} />
+                <span>立即体验黑曜石高定</span>
+              </button>
+            )}
+            <button
+              type="button"
+              id="release-notes-ack-btn"
+              className="btn-primary"
+              onClick={onClose}
+            >
+              我知道了，开始使用
+            </button>
+          </div>
         </div>
       </div>
     </div>

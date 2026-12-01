@@ -1,15 +1,53 @@
 import type { ComputedTierSheet } from '../../shared/types.ts';
+import { sanitizeFileNamePart } from './zip.ts';
 
 export interface ExportPngOptions {
   fixedWidth?: number;
   hideBlankRows?: boolean;
+  backgroundColor?: string;
 }
 
-export async function exportElementToPng(
+export function resolveExportBackgroundColor(targetEl?: HTMLElement): string {
+  if (targetEl?.dataset.exportBg) {
+    return targetEl.dataset.exportBg;
+  }
+  if (typeof document !== 'undefined') {
+    const theme = document.documentElement.dataset.theme;
+    if (theme === 'obsidian') {
+      return '#101113';
+    }
+  }
+  return '#ffffff';
+}
+
+export function downloadBlob(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.download = fileName;
+  link.href = url;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+function dataUrlToBlob(dataUrl: string): Blob {
+  const [header, base64] = dataUrl.split(',');
+  const mimeMatch = /data:(.*?);base64/.exec(header || '');
+  const mime = mimeMatch?.[1] || 'image/png';
+  const binary = atob(base64 || '');
+  const len = binary.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new Blob([bytes], { type: mime });
+}
+
+export async function renderElementToPngBlob(
   targetEl: HTMLElement,
-  fileNameBase: string,
   fixedWidthOrOptions?: number | ExportPngOptions,
-): Promise<void> {
+): Promise<Blob> {
   const { toPng } = await import('html-to-image');
 
   const options: ExportPngOptions =
@@ -24,6 +62,8 @@ export async function exportElementToPng(
       ? Math.max(targetEl.scrollWidth, tableEl.scrollWidth + 56)
       : targetEl.scrollWidth);
 
+  const bgColor = options.backgroundColor ?? resolveExportBackgroundColor(targetEl);
+
   const prevWidth = targetEl.style.width;
   const prevMinWidth = targetEl.style.minWidth;
   targetEl.classList.add('export-capture-mode');
@@ -35,19 +75,16 @@ export async function exportElementToPng(
 
   try {
     await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
-    await new Promise((resolve) => setTimeout(resolve, 60));
+    await new Promise((resolve) => setTimeout(resolve, 70));
 
     const dataUrl = await toPng(targetEl, {
       pixelRatio: 2,
-      backgroundColor: '#ffffff',
+      backgroundColor: bgColor,
       cacheBust: true,
       width: computedWidth,
     });
 
-    const link = document.createElement('a');
-    link.download = `${fileNameBase}.png`;
-    link.href = dataUrl;
-    link.click();
+    return dataUrlToBlob(dataUrl);
   } finally {
     targetEl.style.width = prevWidth;
     targetEl.style.minWidth = prevMinWidth;
@@ -55,13 +92,24 @@ export async function exportElementToPng(
   }
 }
 
+export async function exportElementToPng(
+  targetEl: HTMLElement,
+  fileNameBase: string,
+  fixedWidthOrOptions?: number | ExportPngOptions,
+): Promise<void> {
+  const blob = await renderElementToPngBlob(targetEl, fixedWidthOrOptions);
+  const safeBase = sanitizeFileNamePart(fileNameBase) || 'yield-export';
+  downloadBlob(blob, `${safeBase}.png`);
+}
+
 export async function exportSheetToPng(
   cardEl: HTMLElement,
   fileNameBase: string,
-  options?: { hideBlankRows?: boolean },
+  options?: { hideBlankRows?: boolean; backgroundColor?: string },
 ): Promise<void> {
   return exportElementToPng(cardEl, fileNameBase, {
     hideBlankRows: options?.hideBlankRows,
+    backgroundColor: options?.backgroundColor,
   });
 }
 
@@ -99,12 +147,14 @@ export async function exportSheetToExcel(
       for (let i = 0; i < sheet.meta.sessionCount; i += 1) {
         const s = row.sessions[i];
         line.push(
-          s.asset || '',
-          s.rate === null ? '' : `${s.isLossComp ? '亏损补' : ''}${s.rate}%`,
-          s.profit === null ? '' : s.profit,
+          s?.asset || '',
+          s?.rate === null || s?.rate === undefined
+            ? ''
+            : `${s.isLossComp ? '亏损补' : ''}${s.rate}%`,
+          s?.profit ?? '',
         );
         if (i < sheet.meta.sessionCount - 1) {
-          line.push(s.positionAfter === null ? '' : s.positionAfter);
+          line.push(s?.positionAfter ?? '');
         }
       }
     }

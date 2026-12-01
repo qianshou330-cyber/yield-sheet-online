@@ -5,9 +5,9 @@ import {
   BarChart3,
   Download,
   FileSpreadsheet,
+  GitBranch,
   Layers,
   Monitor,
-  ShieldCheck,
   Smartphone,
 } from 'lucide-react';
 import { computeReportAnalytics } from '../../../shared/analytics.ts';
@@ -23,13 +23,8 @@ import {
   type WorkbookState,
 } from '../../../shared/types.ts';
 import { exportElementToPng, exportSheetToExcel } from '../../utils/export.ts';
-import { formatMoney, formatSignedMoney, formatSignedRate } from '../../utils/format.ts';
-import { DesktopReportTable } from './DesktopReportTable.tsx';
-import { MobilePosterView } from './MobilePosterView.tsx';
-import { CumulativeProfitChart, DailyCadenceChart } from './PerformanceCharts.tsx';
-import { TierComparisonStrip } from './TierComparisonStrip.tsx';
-
-type ReportLayoutMode = 'desktop' | 'mobile';
+import { BatchPngExportModal } from '../BatchPngExportModal.tsx';
+import { ReportDocument, type AppTheme, type ReportLayoutMode } from './ReportDocument.tsx';
 
 interface ClientReportViewProps {
   workbook: WorkbookState;
@@ -38,6 +33,8 @@ interface ClientReportViewProps {
   activePlan: PrincipalPlan;
   activeTierId: TierId;
   activeSheet: ComputedTierSheet;
+  theme: AppTheme;
+  onToggleTheme: () => void;
   numberFormat: NumberFormatMode;
   tableAlign: TableAlignMode;
   onToggleTableAlign: () => void;
@@ -45,6 +42,7 @@ interface ClientReportViewProps {
   onSelectPlan: (planId: string) => void;
   onSelectTier: (tierId: TierId) => void;
   onBackToEdit: () => void;
+  onOpenMindmapView: () => void;
   onNotify: (msg: string) => void;
 }
 
@@ -55,6 +53,8 @@ export function ClientReportView({
   activePlan,
   activeTierId,
   activeSheet,
+  theme,
+  onToggleTheme,
   numberFormat,
   tableAlign,
   onToggleTableAlign,
@@ -62,13 +62,14 @@ export function ClientReportView({
   onSelectPlan,
   onSelectTier,
   onBackToEdit,
+  onOpenMindmapView,
   onNotify,
 }: ClientReportViewProps) {
   const [layoutMode, setLayoutMode] = useState<ReportLayoutMode>('desktop');
   const [showCharts, setShowCharts] = useState(true);
   const [showComparison, setShowComparison] = useState(true);
   const [hideBlankRows, setHideBlankRows] = useState(true);
-  const [exporting, setExporting] = useState(false);
+  const [batchModalOpen, setBatchModalOpen] = useState(false);
 
   const reportCanvasRef = useRef<HTMLDivElement>(null);
 
@@ -84,17 +85,15 @@ export function ClientReportView({
     [workbook, activePlan.id, activeTierId, activeSheet, activeMonth.id],
   );
 
-  const handleExportPng = async () => {
+  const handleExportSinglePng = async () => {
     if (!reportCanvasRef.current) return;
-    setExporting(true);
     try {
       const modeSuffix = layoutMode === 'mobile' ? '手机竖版战报' : '完整私募月报';
-      const fileBase = `${activeMonth.monthLabel}-${activePlan.name}-${activeSheet.meta.label}-${modeSuffix}`;
-      await exportElementToPng(
-        reportCanvasRef.current,
-        fileBase,
-        layoutMode === 'mobile' ? 750 : undefined,
-      );
+      const fileBase = `${activeMonth.monthLabel}-${activePlan.name}-${activeSheet.meta.label}${activeSheet.meta.sessionCount}期-${modeSuffix}`;
+      await exportElementToPng(reportCanvasRef.current, fileBase, {
+        fixedWidth: layoutMode === 'mobile' ? 750 : undefined,
+        backgroundColor: theme === 'obsidian' ? '#101113' : '#ffffff',
+      });
       onNotify(
         layoutMode === 'mobile'
           ? `${activeMonth.monthLabel} 2x 超清手机竖版战绩海报已生成下载`
@@ -102,8 +101,6 @@ export function ClientReportView({
       );
     } catch {
       onNotify('生成高清图片失败，请稍后重试');
-    } finally {
-      setExporting(false);
     }
   };
 
@@ -115,7 +112,7 @@ export function ClientReportView({
 
   return (
     <div className="report-page-shell">
-      {/* Floating Preview & Export Control Bar (Excluded from Exported PNG) */}
+      {/* Compact Single-Row Floating Preview & Export Control Bar */}
       <div className="report-toolbar">
         <div className="report-toolbar-left">
           <button
@@ -125,7 +122,18 @@ export function ClientReportView({
             onClick={onBackToEdit}
           >
             <ArrowLeft size={14} />
-            <span>返回编辑表格</span>
+            <span>返回表格</span>
+          </button>
+
+          <button
+            type="button"
+            id="report-open-mindmap-btn"
+            className="btn-outline"
+            onClick={onOpenMindmapView}
+            title="切换至全新「✦ 收益脑图」全景交互视图"
+          >
+            <GitBranch size={14} />
+            <span>✦ 收益脑图</span>
           </button>
 
           <div className="report-layout-switch" role="tablist" aria-label="报告导出形态">
@@ -138,7 +146,7 @@ export function ClientReportView({
               onClick={() => setLayoutMode('desktop')}
             >
               <Monitor size={14} />
-              <span>完整报告长图</span>
+              <span>完整长图</span>
             </button>
             <button
               type="button"
@@ -149,7 +157,7 @@ export function ClientReportView({
               onClick={() => setLayoutMode('mobile')}
             >
               <Smartphone size={14} />
-              <span>手机竖版战报 (750px)</span>
+              <span>手机战报</span>
             </button>
           </div>
         </div>
@@ -164,7 +172,7 @@ export function ClientReportView({
           >
             {months.map((m) => (
               <option key={m.id} value={m.id}>
-                {m.monthLabel}（独立统计）
+                {m.monthLabel}
               </option>
             ))}
           </select>
@@ -201,8 +209,8 @@ export function ClientReportView({
               checked={showCharts}
               onChange={(e) => setShowCharts(e.target.checked)}
             />
-            <BarChart3 size={13} />
-            <span>收益走势图</span>
+            <BarChart3 size={12} />
+            <span>走势图</span>
           </label>
 
           <label className="report-toggle-chip">
@@ -211,7 +219,7 @@ export function ClientReportView({
               checked={showComparison}
               onChange={(e) => setShowComparison(e.target.checked)}
             />
-            <Layers size={13} />
+            <Layers size={12} />
             <span>三档对比</span>
           </label>
 
@@ -221,7 +229,7 @@ export function ClientReportView({
               checked={hideBlankRows}
               onChange={(e) => setHideBlankRows(e.target.checked)}
             />
-            <span>隐藏空白日</span>
+            <span>隐藏空行</span>
           </label>
 
           {layoutMode === 'desktop' && (
@@ -231,13 +239,23 @@ export function ClientReportView({
                 checked={tableAlign === 'center'}
                 onChange={onToggleTableAlign}
               />
-              <AlignCenter size={13} />
-              <span>文字居中</span>
+              <AlignCenter size={12} />
+              <span>居中</span>
             </label>
           )}
         </div>
 
         <div className="report-toolbar-right">
+          <button
+            type="button"
+            id="report-theme-toggle-btn"
+            className="theme-toggle-btn"
+            onClick={onToggleTheme}
+          >
+            <span className="theme-toggle-dot" aria-hidden="true" />
+            <span>{theme === 'classic' ? '黑曜石高定' : '经典蓝白'}</span>
+          </button>
+
           <button
             type="button"
             className="btn-outline"
@@ -246,176 +264,65 @@ export function ClientReportView({
             <FileSpreadsheet size={14} />
             <span>Excel</span>
           </button>
+
           <button
             type="button"
             id="export-report-png-btn"
             className="header-btn header-btn-gold"
-            style={{ padding: '7px 14px', fontSize: 13 }}
-            disabled={exporting}
-            onClick={() => void handleExportPng()}
+            style={{ padding: '6px 11px', fontSize: 12 }}
+            onClick={() => setBatchModalOpen(true)}
           >
-            <Download size={14} />
+            <Download size={13} />
             <span>
-              {exporting
-                ? '高清生成中…'
-                : layoutMode === 'mobile'
-                  ? '导出手机竖版战报 (PNG)'
-                  : '导出完整高清长图 (PNG)'}
+              {layoutMode === 'mobile' ? '导出手机竖版战报 (PNG)' : '导出完整高清长图 (PNG)'}
             </span>
           </button>
         </div>
       </div>
 
-      {/* Pure Platinum Private Wealth Report Canvas (Exported 1:1 at 2x Retina) */}
+      {/* Report Canvas (Exported 1:1 at 2x Retina) */}
       <div className={`report-stage ${layoutMode}`}>
         <div
           ref={reportCanvasRef}
           className={`report-paper ${layoutMode}`}
+          data-export-bg={theme === 'obsidian' ? '#101113' : '#ffffff'}
         >
-          {layoutMode === 'mobile' ? (
-            <MobilePosterView
-              sheet={activeSheet}
-              analytics={analytics}
-              numberFormat={numberFormat}
-              showCharts={showCharts}
-              showComparison={showComparison}
-              hideBlankRows={hideBlankRows}
-            />
-          ) : (
-            <div className="desktop-report-canvas">
-              {/* Platinum Private Wealth Masthead */}
-              <header className="report-masthead">
-                <div className="masthead-left">
-                  <div className="masthead-top-meta">
-                    <span className="masthead-pill">
-                      <ShieldCheck size={13} />
-                      <span>PLATINUM PERFORMANCE REPORT · 阶段业绩月报</span>
-                    </span>
-                    <span className="masthead-period tabular-nums">
-                      统计周期：{analytics.periodLabel}
-                    </span>
-                  </div>
-                  <h2 className="masthead-title">{activeSheet.title}</h2>
-                </div>
-
-                <div className="masthead-highlight tabular-nums">
-                  <div className="masthead-stat">
-                    <span className="masthead-stat-label">累计总收益</span>
-                    <strong className="masthead-stat-profit">
-                      {formatSignedMoney(activeSheet.summary.totalProfit, numberFormat)}
-                    </strong>
-                  </div>
-                  <div className="masthead-stat-divider" />
-                  <div className="masthead-stat">
-                    <span className="masthead-stat-label">累计本金收益率</span>
-                    <strong className="masthead-stat-gold">
-                      {formatSignedRate(activeSheet.summary.totalReturnRate)}
-                    </strong>
-                  </div>
-                </div>
-              </header>
-
-              {/* 4-Card Executive Platinum KPI Bar */}
-              <section className="report-kpi-grid tabular-nums" aria-label="核心业绩概览">
-                <div className="report-kpi-card">
-                  <span className="rk-label">初始本金 → 最新仓位</span>
-                  <div className="rk-value">
-                    <span className="rk-sub-num">
-                      {formatMoney(activeSheet.summary.basePrincipal, 'compact')}
-                    </span>
-                    <span className="rk-arrow">→</span>
-                    <strong>{formatMoney(activeSheet.summary.latestPosition, numberFormat)}</strong>
-                  </div>
-                  <span className="rk-desc">
-                    期初起投仓位 {formatMoney(activeSheet.summary.initialStartPosition, numberFormat)}
-                  </span>
-                </div>
-
-                <div className="report-kpi-card">
-                  <span className="rk-label">累计净收益 / 日均收益</span>
-                  <div className="rk-value profit">
-                    <strong>
-                      {formatSignedMoney(activeSheet.summary.totalProfit, numberFormat)}
-                    </strong>
-                  </div>
-                  <span className="rk-desc">
-                    日均收益 {formatSignedMoney(activeSheet.summary.avgDailyProfit, numberFormat)} / 天
-                  </span>
-                </div>
-
-                <div className="report-kpi-card">
-                  <span className="rk-label">单日表现稳定性</span>
-                  <div className="rk-value">
-                    <strong>
-                      {analytics.positiveDays} / {analytics.filledRows.length} 天
-                    </strong>
-                    <span className="rk-pill">正收益 {analytics.positiveDayRatio}%</span>
-                  </div>
-                  <span className="rk-desc">
-                    最高单日{' '}
-                    {analytics.peakDay
-                      ? `${analytics.peakDay.dateLabel} (${formatSignedMoney(analytics.peakDay.profit, numberFormat)})`
-                      : '—'}
-                  </span>
-                </div>
-
-                <div className="report-kpi-card">
-                  <span className="rk-label">高频复利执行力</span>
-                  <div className="rk-value">
-                    <strong>{analytics.totalOrders} 笔</strong>
-                    <span className="rk-pill gold">{activeSheet.meta.badge}</span>
-                  </div>
-                  <span className="rk-desc">
-                    交易日 {analytics.tradingDays} 天 · 周末理财 {analytics.weekendDays} 天
-                  </span>
-                </div>
-              </section>
-
-              {/* Dual Custom SVG Performance Charts */}
-              {showCharts && (
-                <section className="report-charts-grid">
-                  <CumulativeProfitChart
-                    analytics={analytics}
-                    numberFormat={numberFormat}
-                  />
-                  <DailyCadenceChart
-                    analytics={analytics}
-                    numberFormat={numberFormat}
-                  />
-                </section>
-              )}
-
-              {/* Same-Principal 3-Tier Benchmark */}
-              {showComparison && (
-                <div className="report-section-pad">
-                  <TierComparisonStrip
-                    basePrincipal={activeSheet.summary.basePrincipal}
-                    items={analytics.tierComparisons}
-                    numberFormat={numberFormat}
-                  />
-                </div>
-              )}
-
-              {/* Clean Print-Ready Daily Ledger Table with Inline Sparkbars */}
-              <DesktopReportTable
-                sheet={activeSheet}
-                analytics={analytics}
-                numberFormat={numberFormat}
-                tableAlign={tableAlign}
-                hideBlankRows={hideBlankRows}
-              />
-
-              {/* Institutional Report Footer */}
-              <footer className="report-paper-footer">
-                <span className="tabular-nums">
-                  统计周期：{analytics.periodLabel} · 方案：{activePlan.name} · 档位：{activeSheet.meta.shortLabel} · 计息口径：{workbook.roundingMode === 'trunc' ? '顺序复利（向下截断两位小数）' : '顺序复利（四舍五入）'}
-                </span>
-                <span>注：以上内容为阶段性历史交易记录汇总，仅供复盘与数据交流参考。</span>
-              </footer>
-            </div>
-          )}
+          <ReportDocument
+            workbook={workbook}
+            month={activeMonth}
+            plan={activePlan}
+            sheet={activeSheet}
+            analytics={analytics}
+            layoutMode={layoutMode}
+            theme={theme}
+            numberFormat={numberFormat}
+            tableAlign={tableAlign}
+            showCharts={showCharts}
+            showComparison={showComparison}
+            hideBlankRows={hideBlankRows}
+          />
         </div>
       </div>
+
+      {batchModalOpen && (
+        <BatchPngExportModal
+          workbook={workbook}
+          months={months}
+          activeMonth={activeMonth}
+          activePlan={activePlan}
+          activeTierId={activeTierId}
+          source={layoutMode === 'mobile' ? 'report-mobile' : 'report-desktop'}
+          theme={theme}
+          numberFormat={numberFormat}
+          tableAlign={tableAlign}
+          showCharts={showCharts}
+          showComparison={showComparison}
+          hideBlankRows={hideBlankRows}
+          onExportSingle={handleExportSinglePng}
+          onClose={() => setBatchModalOpen(false)}
+          onNotify={onNotify}
+        />
+      )}
     </div>
   );
 }

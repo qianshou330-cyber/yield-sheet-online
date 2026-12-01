@@ -19,7 +19,12 @@ interface YieldTableProps {
   numberFormat: NumberFormatMode;
   tableAlign: TableAlignMode;
   compactRows: boolean;
-  flashRow: { rowId: string; kind: 'local' | 'remote'; nonce: number } | null;
+  flashRow: {
+    rowId: string;
+    kind: 'local' | 'remote';
+    nonce: number;
+    scrollIntoView?: boolean;
+  } | null;
   onPatchMarketRow: (
     rowId: string,
     patch: {
@@ -66,9 +71,15 @@ export function YieldTable({
   useEffect(() => {
     if (!flashRow) return;
     setActiveFlash({ rowId: flashRow.rowId, kind: flashRow.kind });
+    if (flashRow.scrollIntoView && tableRef.current) {
+      const targetRow = tableRef.current.querySelector<HTMLElement>(
+        `tr[data-row-id="${CSS.escape(flashRow.rowId)}"]`,
+      );
+      targetRow?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
     const timer = window.setTimeout(
       () => setActiveFlash(null),
-      flashRow.kind === 'remote' ? 1400 : 650,
+      flashRow.kind === 'remote' ? 1600 : 850,
     );
     return () => window.clearTimeout(timer);
   }, [flashRow]);

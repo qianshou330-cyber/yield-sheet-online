@@ -6,6 +6,7 @@ import {
   Download,
   FileJson,
   FileSpreadsheet,
+  GitBranch,
   History,
   Image as ImageIcon,
   Pencil,
@@ -21,9 +22,13 @@ import {
 import type { NumberFormatMode, RoundingMode, TableAlignMode } from '../../shared/types.ts';
 import type { StorageConnectionInfo } from '../api/client.ts';
 import { formatTimeClock } from '../utils/format.ts';
+import type { AppTheme } from './report/ReportDocument.tsx';
 
 interface TopHeaderProps {
   title: string;
+  tierShortLabel: string;
+  theme: AppTheme;
+  onToggleTheme: () => void;
   onTitleChange: (nextTitle: string) => void;
   connection: StorageConnectionInfo;
   connected: boolean;
@@ -43,6 +48,7 @@ interface TopHeaderProps {
   onToggleHideBlankOnQuickExport: () => void;
   roundingMode: RoundingMode;
   onChangeRoundingMode: (mode: RoundingMode) => void;
+  onOpenMindmapView: () => void;
   onOpenReportView: () => void;
   onOpenCloudConfig: () => void;
   onOpenReleaseNotes: () => void;
@@ -57,8 +63,32 @@ interface TopHeaderProps {
   exportingPng: boolean;
 }
 
+function splitTitleAndTierBadge(rawTitle: string, fallbackBadge: string): {
+  mainTitle: string;
+  badgeText: string;
+} {
+  const match = /^(.*?)【([^】]+)】(.*)$/.exec(rawTitle.trim());
+  if (match) {
+    const main = match[1].trim();
+    const tierName = match[2].trim();
+    const tail = match[3].trim();
+    const compactTail = tail.replace(/^一天/, '');
+    return {
+      mainTitle: main || rawTitle,
+      badgeText: compactTail ? `${tierName} · ${compactTail}` : tierName,
+    };
+  }
+  return {
+    mainTitle: rawTitle,
+    badgeText: fallbackBadge,
+  };
+}
+
 export function TopHeader({
   title,
+  tierShortLabel,
+  theme,
+  onToggleTheme,
   onTitleChange,
   connection,
   connected,
@@ -78,6 +108,7 @@ export function TopHeader({
   onToggleHideBlankOnQuickExport,
   roundingMode,
   onChangeRoundingMode,
+  onOpenMindmapView,
   onOpenReportView,
   onOpenCloudConfig,
   onOpenReleaseNotes,
@@ -96,6 +127,7 @@ export function TopHeader({
   const [openMenu, setOpenMenu] = useState<'export' | 'settings' | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const { mainTitle, badgeText } = splitTitleAndTierBadge(title, tierShortLabel);
 
   useEffect(() => {
     setDraftTitle(title);
@@ -214,7 +246,10 @@ export function TopHeader({
                 setEditingTitle(true);
               }}
             >
-              <h1>{title}</h1>
+              <span className="title-row-inline">
+                <h1>{mainTitle}</h1>
+                <span className="title-tier-pill">{badgeText}</span>
+              </span>
               <Pencil size={14} className="title-edit-icon hide-on-export" />
             </button>
           )}
@@ -257,15 +292,51 @@ export function TopHeader({
           <span>{syncLabel}</span>
         </button>
 
+        <div className="header-view-switch" role="tablist" aria-label="视图模式切换">
+          <button
+            type="button"
+            id="nav-view-edit"
+            className="header-view-btn active"
+            aria-selected="true"
+          >
+            <Table2 size={13} />
+            <span>在线填表</span>
+          </button>
+          <button
+            type="button"
+            id="open-mindmap-view-btn"
+            className="header-view-btn"
+            onClick={onOpenMindmapView}
+            title="切换至全新「✦ 收益脑图」全景交互视图，10 秒看懂三档复利差异"
+          >
+            <GitBranch size={13} />
+            <span>收益脑图</span>
+          </button>
+          <button
+            type="button"
+            id="open-report-view-btn"
+            className="header-view-btn"
+            onClick={onOpenReportView}
+            title="切换至客户汇报模式，一键导出单张或全套 6 张高清月报 / 手机竖版战报"
+          >
+            <Presentation size={13} />
+            <span>客户汇报</span>
+          </button>
+        </div>
+
         <button
           type="button"
-          id="open-report-view-btn"
-          className="header-btn header-btn-gold"
-          onClick={onOpenReportView}
-          title="切换至纯白金私募月报模式，按当前月份单独统计与导出高清长图或手机竖版战报"
+          id="theme-toggle-btn"
+          className="theme-toggle-btn"
+          onClick={onToggleTheme}
+          title={
+            theme === 'classic'
+              ? '一键切换为全新「黑曜石高定」皮肤（自动记住你的个人偏好）'
+              : '一键切回熟悉的「经典深蓝白金」风格'
+          }
         >
-          <Presentation size={14} />
-          <span>客户汇报视图</span>
+          <span className="theme-toggle-dot" aria-hidden="true" />
+          <span>{theme === 'classic' ? '黑曜石高定' : '切回经典蓝白'}</span>
         </button>
 
         <button
@@ -328,11 +399,26 @@ export function TopHeader({
               >
                 <span className="dropdown-item-left">
                   <Presentation size={15} />
-                  <span>当月客户月报 / 手机战报图</span>
+                  <span>客户月报 / 手机战报图</span>
                 </span>
               </button>
               <button
                 type="button"
+                className="dropdown-item"
+                role="menuitem"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onOpenMindmapView();
+                }}
+              >
+                <span className="dropdown-item-left">
+                  <GitBranch size={15} />
+                  <span>导出✦收益全景脑图</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                id="export-table-png-menu-btn"
                 className="dropdown-item"
                 role="menuitem"
                 onClick={() => {
@@ -342,7 +428,7 @@ export function TopHeader({
               >
                 <span className="dropdown-item-left">
                   <ImageIcon size={15} />
-                  <span>快速导出当月表格 (PNG)</span>
+                  <span>导出表格高清图 (单张 / 全套6张)</span>
                 </span>
               </button>
               <button

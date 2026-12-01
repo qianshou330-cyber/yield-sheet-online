@@ -32,11 +32,14 @@ import {
 } from './api/client.ts';
 import { AddMonthModal } from './components/AddMonthModal.tsx';
 import { AddPlanModal } from './components/AddPlanModal.tsx';
+import { BatchPngExportModal } from './components/BatchPngExportModal.tsx';
 import { CloudConfigModal } from './components/CloudConfigModal.tsx';
 import { ControlStrip } from './components/ControlStrip.tsx';
 import { HistoryDrawer } from './components/HistoryDrawer.tsx';
+import { YieldMindmapView } from './components/mindmap/YieldMindmapView.tsx';
 import { ReleaseNotesModal } from './components/ReleaseNotesModal.tsx';
 import { ClientReportView } from './components/report/ClientReportView.tsx';
+import type { AppTheme } from './components/report/ReportDocument.tsx';
 import { TopHeader } from './components/TopHeader.tsx';
 import { YieldTable } from './components/YieldTable.tsx';
 import { copyTextToClipboard } from './utils/clipboard.ts';
@@ -46,10 +49,21 @@ const ALIGN_PREF_KEY = 'yield_sheet_table_align_v1';
 const ACTIVE_MONTH_PREF_KEY = 'yield_sheet_active_month_v1';
 const HIDE_BLANK_EXPORT_PREF_KEY = 'yield_sheet_hide_blank_export_v1';
 const SEEN_RELEASE_KEY = 'yield_sheet_seen_app_version_v1';
+const THEME_PREF_KEY = 'yield_sheet_theme_v1';
 
 interface UndoStackItem {
   snapshot: WorkbookState;
   baseVersion: number;
+}
+
+function readInitialTheme(): AppTheme {
+  try {
+    const saved = localStorage.getItem(THEME_PREF_KEY);
+    if (saved === 'obsidian' || saved === 'classic') return saved;
+  } catch {
+    // ignore storage restrictions
+  }
+  return 'classic';
 }
 
 function readSeenReleaseVersion(): string {
@@ -113,7 +127,8 @@ export function App() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [connectionEpoch, setConnectionEpoch] = useState(0);
 
-  const [viewMode, setViewMode] = useState<'edit' | 'report'>('edit');
+  const [theme, setTheme] = useState<AppTheme>(readInitialTheme);
+  const [viewMode, setViewMode] = useState<'edit' | 'mindmap' | 'report'>('edit');
   const [activeMonthId, setActiveMonthId] = useState<string>(readInitialActiveMonth);
   const [activePlanId, setActivePlanId] = useState<string>('plan-12000');
   const [activeTierId, setActiveTierId] = useState<TierId>('regular');
@@ -129,6 +144,7 @@ export function App() {
   const [addMonthOpen, setAddMonthOpen] = useState(false);
   const [cloudModalOpen, setCloudModalOpen] = useState(false);
   const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
+  const [tableBatchExportOpen, setTableBatchExportOpen] = useState(false);
   const [serverNewVersion, setServerNewVersion] = useState<string | null>(null);
   const [exportingPng, setExportingPng] = useState(false);
 
@@ -138,6 +154,7 @@ export function App() {
     rowId: string;
     kind: 'local' | 'remote';
     nonce: number;
+    scrollIntoView?: boolean;
   } | null>(null);
 
   const toastTimerRef = useRef<number | null>(null);
@@ -163,6 +180,21 @@ export function App() {
   }, [connection.mode]);
 
   useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem(THEME_PREF_KEY, theme);
+    } catch {
+      // ignore storage restrictions
+    }
+  }, [theme]);
+
+  useEffect(() => {
+    if (viewMode === 'report' || viewMode === 'mindmap') {
+      window.scrollTo({ top: 0 });
+    }
+  }, [viewMode]);
+
+  useEffect(() => {
     return subscribeConnectionInfo((info) => {
       setConnection(info);
     });
@@ -178,6 +210,23 @@ export function App() {
     }, 3600);
   }, []);
 
+  const handleToggleTheme = useCallback(() => {
+    setTheme((prev) => {
+      const next: AppTheme = prev === 'classic' ? 'obsidian' : 'classic';
+      showToast(
+        next === 'obsidian'
+          ? '已切换至「黑曜石高定」皮肤（你的选择已记住，随时可切回经典蓝白）'
+          : '已切回「经典深蓝白金」风格',
+      );
+      return next;
+    });
+  }, [showToast]);
+
+  const handleTryObsidian = useCallback(() => {
+    setTheme('obsidian');
+    showToast('已为你开启「黑曜石高定」皮肤，顶部随时可一键切回经典蓝白');
+  }, [showToast]);
+
   const handleSelectMonth = useCallback((monthId: string) => {
     setActiveMonthId(monthId);
     try {
@@ -186,6 +235,32 @@ export function App() {
       // ignore
     }
   }, []);
+
+  const handleJumpToPeakDay = useCallback(
+    (tierId: TierId, rowId: string) => {
+      setActiveTierId(tierId);
+      setViewMode('edit');
+      window.setTimeout(() => {
+        setFlashRow({ rowId, kind: 'remote', nonce: Date.now(), scrollIntoView: true });
+      }, 120);
+      showToast('已从脑图定位到单日峰值所在行');
+    },
+    [showToast],
+  );
+
+  const handleJumpToNextMonth = useCallback(
+    (nextMonthId: string | null) => {
+      if (nextMonthId) {
+        handleSelectMonth(nextMonthId);
+        showToast('已切换至下月收益脑图');
+      } else {
+        setViewMode('edit');
+        setAddMonthOpen(true);
+        showToast('尚未创建下个月份，已为你打开「新增月份」窗口');
+      }
+    },
+    [handleSelectMonth, showToast],
+  );
 
   const handleCloseReleaseNotes = useCallback(() => {
     markReleaseSeen(CURRENT_APP_VERSION);
@@ -795,9 +870,10 @@ export function App() {
     if (!cardRef.current || !activeSheet || !activePlan || !activeMonth) return;
     setExportingPng(true);
     try {
-      const fileBase = `${activeMonth.monthLabel}-${activePlan.name}-${activeSheet.meta.label}-${activeSheet.meta.sessionCount}期`;
+      const fileBase = `${activeMonth.monthLabel}-${activePlan.name}-${activeSheet.meta.label}${activeSheet.meta.sessionCount}期-收益明细表`;
       await exportSheetToPng(cardRef.current, fileBase, {
         hideBlankRows: hideBlankOnQuickExport,
+        backgroundColor: theme === 'obsidian' ? '#101113' : '#ffffff',
       });
       showToast(
         hideBlankOnQuickExport && activeSheet.summary.filledDays > 0
@@ -809,7 +885,7 @@ export function App() {
     } finally {
       setExportingPng(false);
     }
-  }, [activeSheet, activePlan, activeMonth, hideBlankOnQuickExport, showToast]);
+  }, [activeSheet, activePlan, activeMonth, hideBlankOnQuickExport, theme, showToast]);
 
   const handleExportExcel = useCallback(async () => {
     if (!activeSheet || !activePlan || !activeMonth) return;
@@ -914,6 +990,36 @@ export function App() {
     );
   }
 
+  if (viewMode === 'mindmap') {
+    return (
+      <>
+        <YieldMindmapView
+          workbook={workbook}
+          months={months}
+          activeMonth={activeMonth}
+          activePlan={activePlan}
+          activeTierId={activeTierId}
+          numberFormat={numberFormat}
+          theme={theme}
+          onToggleTheme={handleToggleTheme}
+          onSelectMonth={handleSelectMonth}
+          onSelectPlan={setActivePlanId}
+          onSelectTier={setActiveTierId}
+          onSwitchView={setViewMode}
+          onJumpToPeakDay={handleJumpToPeakDay}
+          onJumpToNextMonth={handleJumpToNextMonth}
+          onNotify={showToast}
+        />
+        {toast && (
+          <div className="toast-banner" role="status" aria-live="polite">
+            <span className="toast-dot" />
+            <span>{toast}</span>
+          </div>
+        )}
+      </>
+    );
+  }
+
   if (viewMode === 'report') {
     return (
       <>
@@ -924,6 +1030,8 @@ export function App() {
           activePlan={activePlan}
           activeTierId={activeTierId}
           activeSheet={activeSheet}
+          theme={theme}
+          onToggleTheme={handleToggleTheme}
           numberFormat={numberFormat}
           tableAlign={tableAlign}
           onToggleTableAlign={handleToggleTableAlign}
@@ -931,6 +1039,7 @@ export function App() {
           onSelectPlan={setActivePlanId}
           onSelectTier={setActiveTierId}
           onBackToEdit={() => setViewMode('edit')}
+          onOpenMindmapView={() => setViewMode('mindmap')}
           onNotify={showToast}
         />
         {toast && (
@@ -945,10 +1054,18 @@ export function App() {
 
   const firstDateLabel = activeMonth.marketRows[0]?.dateLabel || `${activeMonth.month}月1日`;
   const sixthDateLabel = activeMonth.marketRows[5]?.dateLabel || `${activeMonth.month}月6日`;
+  const lastFilledRow = [...activeSheet.rows].reverse().find((r) => r.hasAnyData);
+  const tableCutoffLabel = lastFilledRow
+    ? `${activeMonth.year}年${lastFilledRow.dateLabel}`
+    : `${activeMonth.year}年${activeMonth.month}月`;
 
   return (
     <main className="app-shell">
-      <div className="sheet-card" ref={cardRef}>
+      <div
+        className="sheet-card"
+        ref={cardRef}
+        data-export-bg={theme === 'obsidian' ? '#101113' : '#ffffff'}
+      >
         {serverNewVersion && (
           <div className="update-available-banner hide-on-export" role="status">
             <span className="update-available-left">
@@ -967,6 +1084,9 @@ export function App() {
 
         <TopHeader
           title={activeSheet.title}
+          tierShortLabel={activeSheet.meta.shortLabel}
+          theme={theme}
+          onToggleTheme={handleToggleTheme}
           onTitleChange={handleTitleChange}
           connection={connection}
           connected={connected}
@@ -988,13 +1108,14 @@ export function App() {
           onToggleHideBlankOnQuickExport={handleToggleHideBlankOnQuickExport}
           roundingMode={workbook.roundingMode}
           onChangeRoundingMode={handleChangeRoundingMode}
+          onOpenMindmapView={() => setViewMode('mindmap')}
           onOpenReportView={() => setViewMode('report')}
           onOpenCloudConfig={() => setCloudModalOpen(true)}
           onOpenReleaseNotes={() => setReleaseNotesOpen(true)}
           latestReleaseVersion={LATEST_RELEASE_NOTE.version}
           onCopyShareLink={() => void handleCopyShareLink()}
           onOpenHistory={() => setHistoryOpen(true)}
-          onExportPng={handleExportPng}
+          onExportPng={() => setTableBatchExportOpen(true)}
           onExportExcel={() => void handleExportExcel()}
           onExportBackupJson={handleExportBackupJson}
           onImportBackupJson={handleImportBackupJson}
@@ -1037,6 +1158,15 @@ export function App() {
           onDeleteRow={handleDeleteRow}
           onInvalidInput={handleInvalidRateInput}
         />
+
+        <div className="sheet-export-brand-footer tabular-nums">
+          <span>
+            <strong>Allin 贵金属</strong> · 数据截至 {tableCutoffLabel}
+          </span>
+          <span>
+            {activeMonth.monthLabel} · {activePlan.name} · {activeSheet.meta.shortLabel}
+          </span>
+        </div>
       </div>
 
       {historyOpen && (
@@ -1078,7 +1208,32 @@ export function App() {
         />
       )}
 
-      {releaseNotesOpen && <ReleaseNotesModal onClose={handleCloseReleaseNotes} />}
+      {tableBatchExportOpen && (
+        <BatchPngExportModal
+          workbook={workbook}
+          months={months}
+          activeMonth={activeMonth}
+          activePlan={activePlan}
+          activeTierId={activeTierId}
+          source="table"
+          theme={theme}
+          numberFormat={numberFormat}
+          tableAlign={tableAlign}
+          compactRows={compactRows}
+          hideBlankRows={hideBlankOnQuickExport}
+          onExportSingle={handleExportPng}
+          onClose={() => setTableBatchExportOpen(false)}
+          onNotify={showToast}
+        />
+      )}
+
+      {releaseNotesOpen && (
+        <ReleaseNotesModal
+          theme={theme}
+          onTryObsidian={handleTryObsidian}
+          onClose={handleCloseReleaseNotes}
+        />
+      )}
 
       {toast && (
         <div className="toast-banner" role="status" aria-live="polite">

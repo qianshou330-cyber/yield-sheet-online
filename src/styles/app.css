@@ -2129,3 +2129,733 @@ tr:hover .empty-hint {
   background: rgba(200, 155, 60, 0.4);
 }
 
+
+/* ============================================================
+   v2.2 Layout Improvements (Shared across Classic & Obsidian)
+   - Prevent orphan single-char wrap on sheet title
+   - Widen remark column so "增配金额24000" never truncates
+   - Crisp 2px keyboard focus rings (WCAG 2.2)
+   - Prominent Theme Switcher & Batch PNG Export Modal
+   ============================================================ */
+
+.title-row-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.title-tier-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(223, 180, 87, 0.2);
+  border: 1px solid rgba(223, 180, 87, 0.45);
+  color: #f4d68c;
+  font-size: 11.5px;
+  font-weight: 650;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.col-remark {
+  min-width: 192px;
+}
+
+.remark-content {
+  max-width: 340px;
+}
+
+button:focus-visible,
+select:focus-visible,
+input:focus-visible,
+[role="tab"]:focus-visible,
+[role="button"]:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.top-header button:focus-visible {
+  outline-color: #f6f5f1;
+}
+
+/* Prominent Theme Toggle Pill */
+.theme-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: linear-gradient(135deg, rgba(28, 31, 37, 0.92), rgba(45, 49, 57, 0.92));
+  color: #f6f5f1;
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 4px 12px -4px rgba(0, 0, 0, 0.35);
+  transition: transform 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.theme-toggle-btn:hover {
+  transform: translateY(-1px);
+  border-color: rgba(246, 245, 241, 0.6);
+}
+
+.theme-toggle-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #f6f5f1 50%, #4b5563 50%);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+}
+
+/* Top-Header 3-View Segmented Nav */
+.header-view-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.header-view-btn {
+  border: none;
+  background: transparent;
+  color: rgba(248, 250, 252, 0.78);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  transition: all 140ms ease;
+}
+
+.header-view-btn:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.header-view-btn.active {
+  background: #f6f5f1;
+  color: #141517;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+}
+
+/* Export Brand Sign-off Bar (shown on Edit Sheet PNG Export) */
+.sheet-export-brand-footer {
+  display: none;
+  padding: 10px 22px;
+  border-top: 1px solid var(--border-default);
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.export-capture-mode .sheet-export-brand-footer {
+  display: flex !important;
+}
+
+/* Release Notes Quick Try-Obsidian CTA */
+.release-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.btn-obsidian-try {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: linear-gradient(145deg, #272a30 0%, #14161a 100%);
+  color: #f6f5f1;
+  font-size: 13px;
+  font-weight: 650;
+  box-shadow: 0 8px 18px -8px rgba(0, 0, 0, 0.55);
+  transition: transform 140ms ease, filter 140ms ease;
+}
+
+.btn-obsidian-try:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.1);
+}
+
+/* ============================================================
+   Batch PNG Export Modal
+   ============================================================ */
+.batch-export-modal {
+  width: min(640px, 95vw);
+  max-width: 640px;
+}
+
+.batch-mode-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.batch-mode-card {
+  border: 1.5px solid var(--border-default);
+  background: var(--bg-subtle);
+  border-radius: 12px;
+  padding: 13px 14px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: var(--text-primary);
+  transition: all 150ms ease;
+}
+
+.batch-mode-card:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--bg-surface);
+}
+
+.batch-mode-card.active {
+  border-color: var(--brand-navy-900);
+  background: var(--bg-surface);
+  box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.08);
+}
+
+.batch-mode-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.batch-mode-title {
+  font-size: 14px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.batch-count-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--profit-bg);
+  color: var(--profit-text);
+  border: 1px solid var(--profit-border);
+}
+
+.batch-mode-desc {
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.batch-selector-box {
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  background: var(--bg-subtle);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.batch-selector-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.batch-selector-label {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.batch-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.batch-check-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 550;
+  cursor: pointer;
+  user-select: none;
+  transition: all 140ms ease;
+}
+
+.batch-check-chip.checked {
+  border-color: var(--brand-navy-900);
+  background: var(--brand-navy-900);
+  color: #ffffff;
+}
+
+.batch-check-chip input {
+  accent-color: #10b981;
+  margin: 0;
+}
+
+.batch-preview-list {
+  border-top: 1px dashed var(--border-default);
+  padding-top: 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 148px;
+  overflow-y: auto;
+}
+
+.batch-preview-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  padding: 3px 6px;
+  border-radius: 6px;
+}
+
+.batch-preview-item.done {
+  background: var(--profit-bg-soft);
+  color: var(--profit-text);
+}
+
+.batch-preview-item.running {
+  background: var(--brand-gold-bg);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.batch-progress-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-default);
+}
+
+.batch-progress-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.batch-progress-track {
+  height: 7px;
+  border-radius: 999px;
+  background: var(--border-subtle);
+  overflow: hidden;
+}
+
+.batch-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #059669, #34d399);
+  transition: width 220ms ease;
+}
+
+.batch-hint-note {
+  font-size: 11.75px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.batch-offscreen-host {
+  position: fixed;
+  left: -99999px;
+  top: 0;
+  pointer-events: none;
+  z-index: -1;
+  opacity: 1;
+}
+
+@media (max-width: 640px) {
+  .batch-mode-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ============================================================
+   Obsidian High-Craft Theme Overrides ([data-theme="obsidian"])
+   Matte Obsidian outer shell + Frosted Titanium stage + Warm Alabaster sheet
+   ============================================================ */
+
+:root[data-theme="obsidian"] body {
+  background:
+    radial-gradient(1080px 520px at 50% -12%, rgba(255, 255, 255, 0.065), transparent 65%),
+    #0f1013;
+  color: var(--text-primary);
+}
+
+:root[data-theme="obsidian"] .app-shell {
+  padding: 16px 20px 36px;
+}
+
+:root[data-theme="obsidian"] .sheet-card {
+  background: linear-gradient(155deg, #4b4f56 0%, #31343a 42%, #3c4047 100%);
+  background-image:
+    radial-gradient(circle, rgba(255, 255, 255, 0.085) 1.15px, transparent 1.15px),
+    linear-gradient(155deg, #4b4f56 0%, #31343a 42%, #3c4047 100%);
+  background-size: 20px 20px, 100% 100%;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 22px;
+  padding: 12px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 32px 72px -24px rgba(0, 0, 0, 0.85);
+}
+
+:root[data-theme="obsidian"] .top-header {
+  background: linear-gradient(145deg, rgba(20, 22, 26, 0.92) 0%, rgba(28, 31, 37, 0.9) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 16px;
+  padding: 14px 18px;
+  margin-bottom: 10px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 14px 30px -16px rgba(0, 0, 0, 0.7);
+}
+
+:root[data-theme="obsidian"] .brand-emblem {
+  border-radius: 12px;
+  background: linear-gradient(155deg, #2d3037 0%, #16181c 100%);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 6px 14px -6px rgba(0, 0, 0, 0.7);
+  color: #f6f5f1;
+}
+
+:root[data-theme="obsidian"] .title-tier-pill {
+  background: rgba(246, 245, 241, 0.12);
+  border-color: rgba(246, 245, 241, 0.26);
+  color: #f6f5f1;
+}
+
+:root[data-theme="obsidian"] .title-edit-icon {
+  color: #d4d1c8;
+}
+
+:root[data-theme="obsidian"] .sync-pill {
+  background: rgba(16, 18, 22, 0.65);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #e4e6eb;
+}
+
+:root[data-theme="obsidian"] .header-btn {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #f4f4f1;
+  border-radius: 9px;
+}
+
+:root[data-theme="obsidian"] .header-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(246, 245, 241, 0.42);
+}
+
+:root[data-theme="obsidian"] .header-btn-gold {
+  background: #f6f5f1;
+  border-color: #f6f5f1;
+  color: #141517;
+  font-weight: 700;
+}
+
+:root[data-theme="obsidian"] .header-btn-gold:hover:not(:disabled) {
+  background: #ffffff;
+}
+
+:root[data-theme="obsidian"] .theme-toggle-btn {
+  background: #f6f5f1;
+  color: #141517;
+  border-color: rgba(255, 255, 255, 0.85);
+}
+
+:root[data-theme="obsidian"] .theme-toggle-dot {
+  background: linear-gradient(135deg, #141517 50%, #e5e2d9 50%);
+  border-color: rgba(20, 21, 23, 0.35);
+}
+
+:root[data-theme="obsidian"] .control-strip {
+  background: var(--bg-surface);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-bottom: none;
+  border-radius: 16px 16px 0 0;
+  overflow: hidden;
+  box-shadow: 0 14px 36px -18px rgba(0, 0, 0, 0.5);
+}
+
+:root[data-theme="obsidian"] .month-bar {
+  background: #efede6;
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 9px 18px;
+}
+
+:root[data-theme="obsidian"] .month-pill {
+  background: #f8f7f3;
+  border-color: var(--border-default);
+  color: var(--text-secondary);
+}
+
+:root[data-theme="obsidian"] .month-pill.active {
+  background: #17191d;
+  border-color: #17191d;
+  color: #f6f5f1;
+  box-shadow: 0 4px 12px -4px rgba(0, 0, 0, 0.35);
+}
+
+:root[data-theme="obsidian"] .month-pill.active .month-pill-count {
+  background: rgba(246, 245, 241, 0.18);
+  color: #f6f5f1;
+}
+
+:root[data-theme="obsidian"] .month-leverage-btn.active {
+  background: #e9e5da;
+  border-color: #bdb6a7;
+  color: #141517;
+}
+
+:root[data-theme="obsidian"] .month-mode-tag {
+  background: #e7e4dc;
+  border-color: #cfc9bc;
+  color: #2c2f36;
+}
+
+:root[data-theme="obsidian"] .switcher-row {
+  padding: 10px 18px;
+  background: var(--bg-surface);
+}
+
+:root[data-theme="obsidian"] .plan-pill {
+  background: #efede6;
+  border-color: var(--border-default);
+}
+
+:root[data-theme="obsidian"] .plan-pill.active {
+  background: #17191d;
+  border-color: #17191d;
+  color: #f6f5f1;
+}
+
+:root[data-theme="obsidian"] .add-plan-btn {
+  background: #efede6;
+  border-color: #9e998d;
+  color: #2f333a;
+}
+
+:root[data-theme="obsidian"] .add-plan-btn:hover {
+  background: #e5e1d7;
+}
+
+:root[data-theme="obsidian"] .tier-segmented {
+  background: #eae7df;
+  border-color: var(--border-default);
+}
+
+:root[data-theme="obsidian"] .tier-tab.active {
+  background: #17191d;
+  color: #f6f5f1;
+}
+
+:root[data-theme="obsidian"] .tier-tab.active .tier-tab-val {
+  background: rgba(52, 211, 153, 0.18);
+  color: #6ee7b7;
+}
+
+:root[data-theme="obsidian"] .kpi-strip {
+  background: #efede6;
+  border-top: 1px solid var(--border-subtle);
+  padding: 9px 18px;
+}
+
+:root[data-theme="obsidian"] .kpi-editable-btn,
+:root[data-theme="obsidian"] .kpi-chip {
+  background: #f8f7f3;
+  border-color: var(--border-default);
+  color: var(--text-primary);
+}
+
+:root[data-theme="obsidian"] .kpi-value.gold {
+  color: #141517;
+}
+
+/* Warm Alabaster High-Readability Spreadsheet Card */
+:root[data-theme="obsidian"] .table-scroll-container {
+  background: var(--bg-surface);
+  border-left: 1px solid rgba(255, 255, 255, 0.45);
+  border-right: 1px solid rgba(255, 255, 255, 0.45);
+}
+
+:root[data-theme="obsidian"] .yield-table thead tr.header-sub-row th {
+  background: #f3f1eb;
+  color: #4b5058;
+  border-bottom: 1.5px solid #cbc6ba;
+}
+
+:root[data-theme="obsidian"] .th-base {
+  background: #ebe8e0;
+  color: #141517;
+  border-top: 2.5px solid #262930;
+}
+
+/* Subtle architectural dividers between sessions (zero rainbow fatigue, prevents mis-entry) */
+:root[data-theme="obsidian"] .th-s0 {
+  background: var(--s0-tint);
+  color: #1e2126;
+  border-top: 2.5px solid #484d57;
+}
+
+:root[data-theme="obsidian"] .th-s1 {
+  background: var(--s1-tint);
+  color: #1e2126;
+  border-top: 2.5px solid #6b717c;
+}
+
+:root[data-theme="obsidian"] .th-s2 {
+  background: var(--s2-tint);
+  color: #1e2126;
+  border-top: 2.5px solid #8a8272;
+}
+
+:root[data-theme="obsidian"] .th-s3 {
+  background: var(--s3-tint);
+  color: #1e2126;
+  border-top: 2.5px solid #596068;
+}
+
+:root[data-theme="obsidian"] .th-summary {
+  background: var(--summary-tint);
+  color: #065f46;
+  border-top: 2.5px solid #047857;
+}
+
+:root[data-theme="obsidian"] .th-remark {
+  background: #efede6;
+  color: #373b42;
+  border-top: 2.5px solid #8c887f;
+}
+
+:root[data-theme="obsidian"] .sub-s0 { background: #f5f4ef !important; }
+:root[data-theme="obsidian"] .sub-s1 { background: #f0eee7 !important; }
+:root[data-theme="obsidian"] .sub-s2 { background: #f6f4ee !important; }
+:root[data-theme="obsidian"] .sub-s3 { background: #efede6 !important; }
+:root[data-theme="obsidian"] .sub-summary { background: #ebf6f0 !important; color: #047857 !important; }
+
+:root[data-theme="obsidian"] .yield-table tbody tr {
+  background: #f8f7f3;
+}
+
+:root[data-theme="obsidian"] .yield-table tbody tr:nth-child(even):not(.row-weekend) {
+  background: #f2f0ea;
+}
+
+:root[data-theme="obsidian"] .yield-table tbody tr:hover:not(.row-weekend),
+:root[data-theme="obsidian"] .yield-table tbody tr:hover:not(.row-weekend) .sticky-col-date,
+:root[data-theme="obsidian"] .yield-table tbody tr:hover:not(.row-weekend) .sticky-col-start {
+  background: #eae6dc;
+}
+
+:root[data-theme="obsidian"] .cell-editable:hover {
+  box-shadow: inset 0 0 0 1.5px rgba(20, 21, 23, 0.35);
+  background: rgba(255, 255, 255, 0.65);
+}
+
+:root[data-theme="obsidian"] .cell-editing {
+  background: #ffffff !important;
+  box-shadow: inset 0 0 0 2px #141517 !important;
+}
+
+:root[data-theme="obsidian"] .table-footer-bar {
+  background: #efede6;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-top: 1px solid var(--border-default);
+  border-radius: 0 0 16px 16px;
+}
+
+:root[data-theme="obsidian"] .sheet-export-brand-footer {
+  background: #17191d;
+  color: #a1a6b0;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 0 0 14px 14px;
+}
+
+:root[data-theme="obsidian"] .sheet-export-brand-footer strong {
+  color: #f6f5f1;
+}
+
+:root[data-theme="obsidian"] .btn-outline {
+  background: #f8f7f3;
+  border-color: var(--border-strong);
+  color: #141517;
+}
+
+:root[data-theme="obsidian"] .btn-outline:hover {
+  background: #ebe8e0;
+}
+
+:root[data-theme="obsidian"] .btn-primary {
+  background: #17191d;
+  color: #f6f5f1;
+}
+
+:root[data-theme="obsidian"] .btn-primary:hover {
+  background: #272a31;
+}
+
+:root[data-theme="obsidian"] .dropdown-menu,
+:root[data-theme="obsidian"] .modal-card,
+:root[data-theme="obsidian"] .drawer-panel {
+  background: #f6f5f1;
+  border-color: #d6d2c7;
+}
+
+:root[data-theme="obsidian"] .release-modal-hero {
+  background: linear-gradient(145deg, #121418 0%, #1e2128 65%, #2a2e36 100%);
+}
+
+:root[data-theme="obsidian"] .release-version-pill {
+  background: rgba(246, 245, 241, 0.14);
+  border-color: rgba(246, 245, 241, 0.35);
+  color: #f6f5f1;
+}
+
+:root[data-theme="obsidian"] .toast-banner {
+  background: #17191d;
+  border-color: rgba(246, 245, 241, 0.25);
+  color: #f6f5f1;
+}
+
+:root[data-theme="obsidian"] .toast-dot {
+  background: #34d399;
+}
+
+:root[data-theme="obsidian"] .loading-screen {
+  color: #e4e6eb;
+}
