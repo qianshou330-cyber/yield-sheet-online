@@ -8,7 +8,11 @@ import {
   type RowType,
   type TableAlignMode,
 } from '../../shared/types.ts';
-import { formatMoney, formatSignedMoney } from '../utils/format.ts';
+import {
+  formatMoney,
+  formatSignedMoney,
+  formatSignedPrincipalLabel,
+} from '../utils/format.ts';
 import { EditableRateCell, EditableTextCell } from './EditableCell.tsx';
 import { RemarkPopover } from './RemarkPopover.tsx';
 import { WeekendRowCell } from './WeekendRow.tsx';
@@ -410,7 +414,7 @@ export function YieldTable({
                                 row.openingAdjustment > 0 ? 'plus' : 'minus'
                               }`}
                             >
-                              期初 {formatSignedMoney(row.openingAdjustment, 'compact')}
+                              期初 {formatSignedPrincipalLabel(row.openingAdjustment)}
                             </span>
                           )}
                           {row.closingAdjustment !== 0 && (
@@ -419,7 +423,7 @@ export function YieldTable({
                                 row.closingAdjustment > 0 ? 'plus' : 'minus'
                               }`}
                             >
-                              期末 {formatSignedMoney(row.closingAdjustment, 'compact')}
+                              期末 {formatSignedPrincipalLabel(row.closingAdjustment)}
                             </span>
                           )}
                           {row.remark && <span className="remark-text">{row.remark}</span>}

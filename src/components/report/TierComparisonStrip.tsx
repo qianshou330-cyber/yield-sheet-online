@@ -1,6 +1,11 @@
 import type { TierComparisonItem } from '../../../shared/analytics.ts';
 import type { NumberFormatMode } from '../../../shared/types.ts';
-import { formatMoney, formatSignedMoney } from '../../utils/format.ts';
+import {
+  formatMoney,
+  formatPrincipalLabel,
+  formatSignedMoney,
+  formatSignedRate,
+} from '../../utils/format.ts';
 
 interface TierComparisonStripProps {
   basePrincipal: number;
@@ -24,7 +29,7 @@ export function TierComparisonStrip({
         <div>
           <span className="report-kicker">SAME-PRINCIPAL TIER BENCHMARK</span>
           <h3>
-            同 {formatMoney(basePrincipal, 'compact')} 本金 · 三档复利收益横向对比
+            同 {formatPrincipalLabel(basePrincipal)} 本金 · 三档复利收益横向对比
           </h3>
         </div>
         <span className="compare-sub-note">基于完全相同的每日实盘行情测算</span>
@@ -67,8 +72,8 @@ export function TierComparisonStrip({
             </div>
 
             <div className="tier-compare-foot tabular-nums">
-              <span>收益率 +{item.totalReturnRate.toFixed(2)}%</span>
-              <span>日均 +{formatMoney(item.avgDailyProfit, numberFormat)}</span>
+              <span>收益率 {formatSignedRate(item.totalReturnRate)}</span>
+              <span>日均 {formatSignedMoney(item.avgDailyProfit, numberFormat)}</span>
             </div>
           </div>
         ))}

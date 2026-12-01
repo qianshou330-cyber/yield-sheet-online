@@ -16,11 +16,13 @@ import {
   Share2,
   Sparkles,
   Table2,
+  Type,
   Undo2,
   Upload,
 } from 'lucide-react';
 import type { NumberFormatMode, RoundingMode, TableAlignMode } from '../../shared/types.ts';
 import type { StorageConnectionInfo } from '../api/client.ts';
+import { FONT_PRESET_OPTIONS, type FontPreset } from '../utils/fonts.ts';
 import { formatTimeClock } from '../utils/format.ts';
 import type { AppTheme } from './report/ReportDocument.tsx';
 
@@ -29,6 +31,8 @@ interface TopHeaderProps {
   tierShortLabel: string;
   theme: AppTheme;
   onToggleTheme: () => void;
+  fontPreset: FontPreset;
+  onChangeFontPreset: (preset: FontPreset) => void;
   onTitleChange: (nextTitle: string) => void;
   connection: StorageConnectionInfo;
   connected: boolean;
@@ -89,6 +93,8 @@ export function TopHeader({
   tierShortLabel,
   theme,
   onToggleTheme,
+  fontPreset,
+  onChangeFontPreset,
   onTitleChange,
   connection,
   connected,
@@ -490,6 +496,28 @@ export function TopHeader({
                   <span>服务器同步状态</span>
                 </span>
               </button>
+              <div className="dropdown-divider" />
+              <div className="dropdown-section-label">
+                <Type size={12} />
+                <span>字体风格（全站 &amp; 导图生效）</span>
+              </div>
+              {FONT_PRESET_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  id={`font-preset-${opt.id}-btn`}
+                  className="dropdown-item"
+                  role="menuitemradio"
+                  aria-checked={fontPreset === opt.id}
+                  onClick={() => onChangeFontPreset(opt.id)}
+                >
+                  <span className="dropdown-item-stack">
+                    <span>{opt.label}</span>
+                    <span className="dropdown-item-desc">{opt.desc}</span>
+                  </span>
+                  {fontPreset === opt.id && <Check size={14} />}
+                </button>
+              ))}
               <div className="dropdown-divider" />
               <button
                 type="button"

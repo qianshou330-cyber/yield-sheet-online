@@ -44,6 +44,13 @@ import { TopHeader } from './components/TopHeader.tsx';
 import { YieldTable } from './components/YieldTable.tsx';
 import { copyTextToClipboard } from './utils/clipboard.ts';
 import { exportSheetToExcel, exportSheetToPng } from './utils/export.ts';
+import {
+  applyFontPreset,
+  FONT_PRESET_OPTIONS,
+  readInitialFontPreset,
+  saveFontPreset,
+  type FontPreset,
+} from './utils/fonts.ts';
 
 const ALIGN_PREF_KEY = 'yield_sheet_table_align_v1';
 const ACTIVE_MONTH_PREF_KEY = 'yield_sheet_active_month_v1';
@@ -128,6 +135,7 @@ export function App() {
   const [connectionEpoch, setConnectionEpoch] = useState(0);
 
   const [theme, setTheme] = useState<AppTheme>(readInitialTheme);
+  const [fontPreset, setFontPreset] = useState<FontPreset>(readInitialFontPreset);
   const [viewMode, setViewMode] = useState<'edit' | 'mindmap' | 'report'>('edit');
   const [activeMonthId, setActiveMonthId] = useState<string>(readInitialActiveMonth);
   const [activePlanId, setActivePlanId] = useState<string>('plan-12000');
@@ -189,6 +197,11 @@ export function App() {
   }, [theme]);
 
   useEffect(() => {
+    void applyFontPreset(fontPreset);
+    saveFontPreset(fontPreset);
+  }, [fontPreset]);
+
+  useEffect(() => {
     if (viewMode === 'report' || viewMode === 'mindmap') {
       window.scrollTo({ top: 0 });
     }
@@ -221,6 +234,15 @@ export function App() {
       return next;
     });
   }, [showToast]);
+
+  const handleChangeFontPreset = useCallback(
+    (next: FontPreset) => {
+      setFontPreset(next);
+      const found = FONT_PRESET_OPTIONS.find((item) => item.id === next);
+      showToast(`已切换字体为「${found?.label ?? next}」（页面与导出高清图均立即生效）`);
+    },
+    [showToast],
+  );
 
   const handleTryObsidian = useCallback(() => {
     setTheme('obsidian');
@@ -819,11 +841,38 @@ export function App() {
     }
   }, [undoStack, runMutation, showToast]);
 
+  const hasAnyModalOpen =
+    historyOpen ||
+    addPlanOpen ||
+    addMonthOpen ||
+    cloudModalOpen ||
+    releaseNotesOpen ||
+    tableBatchExportOpen;
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      const inFormField = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+
+      if (e.key === 'Escape' && !inFormField) {
+        if (releaseNotesOpen) {
+          markReleaseSeen(CURRENT_APP_VERSION);
+          setReleaseNotesOpen(false);
+        } else if (cloudModalOpen) {
+          setCloudModalOpen(false);
+        } else if (addMonthOpen) {
+          setAddMonthOpen(false);
+        } else if (addPlanOpen) {
+          setAddPlanOpen(false);
+        } else if (historyOpen) {
+          setHistoryOpen(false);
+        }
+        return;
+      }
+
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
-        const tag = (e.target as HTMLElement | null)?.tagName;
-        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        if (inFormField) return;
+        if (viewMode !== 'edit' || hasAnyModalOpen) return;
         if (undoStack.length === 0) return;
         e.preventDefault();
         void handleUndo();
@@ -831,7 +880,17 @@ export function App() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleUndo, undoStack.length]);
+  }, [
+    handleUndo,
+    undoStack.length,
+    viewMode,
+    hasAnyModalOpen,
+    releaseNotesOpen,
+    cloudModalOpen,
+    addMonthOpen,
+    addPlanOpen,
+    historyOpen,
+  ]);
 
   const handleChangeRoundingMode = useCallback(
     (mode: RoundingMode) => {
@@ -1087,6 +1146,8 @@ export function App() {
           tierShortLabel={activeSheet.meta.shortLabel}
           theme={theme}
           onToggleTheme={handleToggleTheme}
+          fontPreset={fontPreset}
+          onChangeFontPreset={handleChangeFontPreset}
           onTitleChange={handleTitleChange}
           connection={connection}
           connected={connected}

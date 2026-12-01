@@ -611,7 +611,26 @@
 .report-table-wrap {
   border: 1px solid #dce3ec;
   border-radius: 10px;
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+}
+
+.export-capture-mode .report-table-wrap {
+  overflow: visible !important;
+}
+
+.report-total-meta {
+  color: var(--text-secondary);
+}
+
+.report-total-roi {
+  color: #9a6d0e;
+  font-weight: 700;
+}
+
+:root[data-theme="obsidian"] .report-total-roi {
+  color: var(--profit-text);
 }
 
 .report-ledger-table thead th {
@@ -1020,6 +1039,85 @@
   padding: 4px 7px;
   font-size: 11.5px;
   gap: 4px;
+}
+
+.report-display-wrap {
+  position: relative;
+}
+
+.report-display-popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  min-width: 190px;
+  background: #ffffff;
+  color: #0f172a;
+  border: 1px solid #d5dde7;
+  border-radius: 10px;
+  box-shadow: 0 16px 36px -10px rgba(15, 23, 42, 0.22);
+  padding: 6px;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.report-display-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 9px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  color: #1e293b;
+  cursor: pointer;
+  user-select: none;
+  transition: background 120ms ease;
+}
+
+.report-display-option:hover {
+  background: #f1f5f9;
+}
+
+.report-display-option-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.report-display-option input {
+  accent-color: #047857;
+  margin: 0;
+}
+
+.report-display-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(4, 120, 87, 0.12);
+  color: #047857;
+}
+
+:root[data-theme="obsidian"] .report-display-popover {
+  background: #1b1e24;
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: 0 20px 44px -12px rgba(0, 0, 0, 0.72);
+  color: #f6f5f1;
+}
+
+:root[data-theme="obsidian"] .report-display-option {
+  color: #e6e8ed;
+}
+
+:root[data-theme="obsidian"] .report-display-option:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+:root[data-theme="obsidian"] .report-display-badge {
+  background: rgba(52, 211, 153, 0.18);
+  color: #6ee7b7;
 }
 
 .report-brand-signoff {

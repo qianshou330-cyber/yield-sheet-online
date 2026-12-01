@@ -8,7 +8,12 @@ import type {
   TableAlignMode,
   WorkbookState,
 } from '../../../shared/types.ts';
-import { formatMoney, formatSignedMoney, formatSignedRate } from '../../utils/format.ts';
+import {
+  formatMoney,
+  formatPrincipalLabel,
+  formatSignedMoney,
+  formatSignedRate,
+} from '../../utils/format.ts';
 import { DesktopReportTable } from './DesktopReportTable.tsx';
 import { MobilePosterView } from './MobilePosterView.tsx';
 import { ObsidianReportHero } from './ObsidianReportHero.tsx';
@@ -130,7 +135,7 @@ export function ReportDocument({
           <span className="rk-label">初始本金 → 最新仓位</span>
           <div className="rk-value">
             <span className="rk-sub-num">
-              {formatMoney(sheet.summary.basePrincipal, 'compact')}
+              {formatPrincipalLabel(sheet.summary.basePrincipal)}
             </span>
             <span className="rk-arrow">→</span>
             <strong>{formatMoney(sheet.summary.latestPosition, numberFormat)}</strong>

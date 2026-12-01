@@ -25,6 +25,26 @@ export function formatSignedMoney(
   return `${prefix}${formatMoney(value, mode)}`;
 }
 
+/**
+ * Formats principal or adjustment amounts with thousands commas while omitting trailing `.00`
+ * (e.g. 12000 -> "12,000", 12500.5 -> "12,500.5").
+ */
+export function formatPrincipalLabel(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
+    return '—';
+  }
+  return value.toLocaleString('en-US', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  });
+}
+
+export function formatSignedPrincipalLabel(value: number): string {
+  const prefix = value > 0 ? '+' : '';
+  return `${prefix}${formatPrincipalLabel(value)}`;
+}
+
+
 export function formatRate(rate: number | null | undefined): string {
   if (rate === null || rate === undefined || !Number.isFinite(rate)) {
     return '—';

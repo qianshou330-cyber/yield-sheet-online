@@ -5,6 +5,7 @@ import {
   formatMoney,
   formatRate,
   formatSignedMoney,
+  formatSignedPrincipalLabel,
   formatSignedRate,
 } from '../../utils/format.ts';
 import { CumulativeProfitChart } from './PerformanceCharts.tsx';
@@ -155,13 +156,21 @@ export function MobilePosterView({
                   <div className="poster-day-left">
                     <span className="poster-day-date tabular-nums">{row.dateLabel}</span>
                     {row.openingAdjustment !== 0 && (
-                      <span className="remark-badge plus tabular-nums">
-                        期初 {formatSignedMoney(row.openingAdjustment, 'compact')}
+                      <span
+                        className={`remark-badge tabular-nums ${
+                          row.openingAdjustment > 0 ? 'plus' : 'minus'
+                        }`}
+                      >
+                        期初 {formatSignedPrincipalLabel(row.openingAdjustment)}
                       </span>
                     )}
                     {row.closingAdjustment !== 0 && (
-                      <span className="remark-badge minus tabular-nums">
-                        期末 {formatSignedMoney(row.closingAdjustment, 'compact')}
+                      <span
+                        className={`remark-badge tabular-nums ${
+                          row.closingAdjustment > 0 ? 'plus' : 'minus'
+                        }`}
+                      >
+                        期末 {formatSignedPrincipalLabel(row.closingAdjustment)}
                       </span>
                     )}
                   </div>

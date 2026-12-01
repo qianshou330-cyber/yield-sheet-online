@@ -29,7 +29,13 @@ import {
   type WorkbookState,
 } from '../../../shared/types.ts';
 import { exportElementToPng } from '../../utils/export.ts';
-import { formatMoney, formatSignedMoney, formatSignedRate } from '../../utils/format.ts';
+import {
+  formatMoney,
+  formatPrincipalLabel,
+  formatSignedMoney,
+  formatSignedPrincipalLabel,
+  formatSignedRate,
+} from '../../utils/format.ts';
 import { resolveDataCutoffLabel, type AppTheme } from '../report/ReportDocument.tsx';
 
 type MindmapSurface = 'dark' | 'light';
@@ -438,7 +444,7 @@ export function YieldMindmapCanvas({
                 focused.adjustments.slice(0, 3).map((adj, idx) => (
                   <span key={`${adj.dateLabel}-${idx}`} className="mm-carry-chip">
                     {adj.dateLabel} {adj.delta > 0 ? '增配' : '收回'}{' '}
-                    {formatSignedMoney(adj.delta, 'compact')}
+                    {formatSignedPrincipalLabel(adj.delta)}
                   </span>
                 ))
               ) : (
@@ -687,7 +693,7 @@ export function YieldMindmapCanvas({
               {firstAdj && (
                 <span className="mm-mini-tag">
                   {firstAdj.dateLabel} 增配
-                  {formatMoney(Math.abs(firstAdj.delta), 'compact')}
+                  {formatPrincipalLabel(Math.abs(firstAdj.delta))}
                 </span>
               )}
             </div>
@@ -815,8 +821,7 @@ export function YieldMindmapView({
   onJumpToNextMonth,
   onNotify,
 }: YieldMindmapViewProps) {
-  const [surfaceOverride, setSurfaceOverride] = useState<MindmapSurface | null>(null);
-  const surface: MindmapSurface = surfaceOverride ?? (theme === 'obsidian' ? 'dark' : 'light');
+  const surface: MindmapSurface = theme === 'obsidian' ? 'dark' : 'light';
 
   const [singleTierOnly, setSingleTierOnly] = useState(false);
   const [exportForm, setExportForm] = useState<MindmapExportForm>('landscape');
@@ -968,13 +973,7 @@ export function YieldMindmapView({
             type="button"
             id="mm-surface-toggle"
             className="mm-chip-btn"
-            onClick={() => {
-              const nextSurface: MindmapSurface = surface === 'dark' ? 'light' : 'dark';
-              setSurfaceOverride(nextSurface);
-              if ((nextSurface === 'dark') !== (theme === 'obsidian')) {
-                onToggleTheme();
-              }
-            }}
+            onClick={onToggleTheme}
           >
             <SunMoon size={13} />
             <span>{surface === 'dark' ? '暖白画布' : '黑曜石画布'}</span>

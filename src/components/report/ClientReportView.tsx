@@ -1,13 +1,16 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlignCenter,
   ArrowLeft,
   BarChart3,
+  ChevronDown,
   Download,
+  EyeOff,
   FileSpreadsheet,
   GitBranch,
   Layers,
   Monitor,
+  SlidersHorizontal,
   Smartphone,
 } from 'lucide-react';
 import { computeReportAnalytics } from '../../../shared/analytics.ts';
@@ -69,9 +72,38 @@ export function ClientReportView({
   const [showCharts, setShowCharts] = useState(true);
   const [showComparison, setShowComparison] = useState(true);
   const [hideBlankRows, setHideBlankRows] = useState(true);
+  const [displayMenuOpen, setDisplayMenuOpen] = useState(false);
   const [batchModalOpen, setBatchModalOpen] = useState(false);
 
   const reportCanvasRef = useRef<HTMLDivElement>(null);
+  const displayMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!displayMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (displayMenuRef.current && !displayMenuRef.current.contains(e.target as Node)) {
+        setDisplayMenuOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setDisplayMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [displayMenuOpen]);
+
+  const activeDisplayCount =
+    (showCharts ? 1 : 0) +
+    (showComparison ? 1 : 0) +
+    (hideBlankRows ? 1 : 0) +
+    (layoutMode === 'desktop' && tableAlign === 'center' ? 1 : 0);
+  const totalDisplayCount = layoutMode === 'desktop' ? 4 : 3;
 
   const analytics = useMemo(
     () =>
@@ -203,46 +235,76 @@ export function ClientReportView({
             ))}
           </select>
 
-          <label className="report-toggle-chip">
-            <input
-              type="checkbox"
-              checked={showCharts}
-              onChange={(e) => setShowCharts(e.target.checked)}
-            />
-            <BarChart3 size={12} />
-            <span>走势图</span>
-          </label>
+          <div className="report-display-wrap" ref={displayMenuRef}>
+            <button
+              type="button"
+              id="report-display-options-btn"
+              className="btn-outline"
+              aria-expanded={displayMenuOpen}
+              onClick={() => setDisplayMenuOpen((v) => !v)}
+            >
+              <SlidersHorizontal size={13} />
+              <span>显示项</span>
+              <span className="report-display-badge tabular-nums">
+                {activeDisplayCount}/{totalDisplayCount}
+              </span>
+              <ChevronDown size={13} />
+            </button>
 
-          <label className="report-toggle-chip">
-            <input
-              type="checkbox"
-              checked={showComparison}
-              onChange={(e) => setShowComparison(e.target.checked)}
-            />
-            <Layers size={12} />
-            <span>三档对比</span>
-          </label>
+            {displayMenuOpen && (
+              <div className="report-display-popover" role="menu">
+                <label className="report-display-option">
+                  <span className="report-display-option-left">
+                    <BarChart3 size={13} />
+                    <span>收益走势图</span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={showCharts}
+                    onChange={(e) => setShowCharts(e.target.checked)}
+                  />
+                </label>
 
-          <label className="report-toggle-chip">
-            <input
-              type="checkbox"
-              checked={hideBlankRows}
-              onChange={(e) => setHideBlankRows(e.target.checked)}
-            />
-            <span>隐藏空行</span>
-          </label>
+                <label className="report-display-option">
+                  <span className="report-display-option-left">
+                    <Layers size={13} />
+                    <span>三档复利对比</span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={showComparison}
+                    onChange={(e) => setShowComparison(e.target.checked)}
+                  />
+                </label>
 
-          {layoutMode === 'desktop' && (
-            <label className="report-toggle-chip">
-              <input
-                type="checkbox"
-                checked={tableAlign === 'center'}
-                onChange={onToggleTableAlign}
-              />
-              <AlignCenter size={12} />
-              <span>居中</span>
-            </label>
-          )}
+                <label className="report-display-option">
+                  <span className="report-display-option-left">
+                    <EyeOff size={13} />
+                    <span>隐藏未录入空行</span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={hideBlankRows}
+                    onChange={(e) => setHideBlankRows(e.target.checked)}
+                  />
+                </label>
+
+                {layoutMode === 'desktop' && (
+                  <label className="report-display-option">
+                    <span className="report-display-option-left">
+                      <AlignCenter size={13} />
+                      <span>明细表居中对齐</span>
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={tableAlign === 'center'}
+                      onChange={onToggleTableAlign}
+                    />
+                  </label>
+                )}
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="report-toolbar-right">

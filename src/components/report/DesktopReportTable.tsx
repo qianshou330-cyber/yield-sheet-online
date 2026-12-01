@@ -10,6 +10,7 @@ import {
   formatMoney,
   formatRate,
   formatSignedMoney,
+  formatSignedPrincipalLabel,
   formatSignedRate,
 } from '../../utils/format.ts';
 
@@ -235,7 +236,7 @@ export function DesktopReportTable({
                                 row.openingAdjustment > 0 ? 'plus' : 'minus'
                               }`}
                             >
-                              期初 {formatSignedMoney(row.openingAdjustment, 'compact')}
+                              期初 {formatSignedPrincipalLabel(row.openingAdjustment)}
                             </span>
                           )}
                           {row.closingAdjustment !== 0 && (
@@ -244,7 +245,7 @@ export function DesktopReportTable({
                                 row.closingAdjustment > 0 ? 'plus' : 'minus'
                               }`}
                             >
-                              期末 {formatSignedMoney(row.closingAdjustment, 'compact')}
+                              期末 {formatSignedPrincipalLabel(row.closingAdjustment)}
                             </span>
                           )}
                           {row.remark && <span className="remark-text">{row.remark}</span>}
@@ -268,7 +269,7 @@ export function DesktopReportTable({
                 </div>
               </td>
               <td colSpan={sessionColSpan}>
-                <div className="cell-inner cell-center tabular-nums" style={{ color: '#475569' }}>
+                <div className="cell-inner cell-center tabular-nums report-total-meta">
                   已统计 {analytics.filledRows.length} 天（交易日 {analytics.tradingDays} 天 · 周末理财 {analytics.weekendDays} 天）· 共执行 {analytics.totalOrders} 笔 · 最高单日{' '}
                   {analytics.peakDay
                     ? `${analytics.peakDay.dateLabel} (${formatSignedMoney(analytics.peakDay.profit, numberFormat)})`
@@ -286,7 +287,7 @@ export function DesktopReportTable({
                 </div>
               </td>
               <td>
-                <div className="cell-inner cell-left tabular-nums" style={{ color: '#9a6d0e', fontWeight: 650 }}>
+                <div className="cell-inner cell-left tabular-nums report-total-roi">
                   本金收益率 {formatSignedRate(sheet.summary.totalReturnRate)}
                 </div>
               </td>

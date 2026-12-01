@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Archive,
   Check,
@@ -23,7 +23,12 @@ import {
   type WorkbookState,
 } from '../../shared/types.ts';
 import { downloadBlob, renderElementToPngBlob } from '../utils/export.ts';
-import { formatMoney, formatSignedMoney, formatSignedRate } from '../utils/format.ts';
+import {
+  formatMoney,
+  formatPrincipalLabel,
+  formatSignedMoney,
+  formatSignedRate,
+} from '../utils/format.ts';
 import {
   buildBatchPngTasks,
   createZipBlob,
@@ -123,13 +128,22 @@ export function BatchPngExportModal({
     [activeMonth, selectedPlanIds, selectedTierIds, source, includeMindmap, activeTierId],
   );
 
-  const defaultFullCount = activeMonth.plans.length * TIER_ORDER.length;
   const sourceLabel =
     source === 'report-mobile'
       ? '手机竖版战报 (750px)'
       : source === 'report-desktop'
         ? '完整私募月报长图'
         : '在线收益明细表';
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !running) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [running, onClose]);
 
   const togglePlan = (planId: string) => {
     setSelectedPlanIds((prev) =>
@@ -196,14 +210,14 @@ export function BatchPngExportModal({
               ? '#101113'
               : '#ffffff';
 
+        // Do NOT hardcode 1240 for report-desktop: 3-session (~1600px) and 4-session (~1900px)
+        // tables must auto-expand via renderElementToPngBlob so right-hand columns are never clipped.
         const fixedWidth =
           task.kind === 'report-mobile'
             ? 750
             : task.kind === 'mindmap'
               ? 1360
-              : task.kind === 'report-desktop'
-                ? 1240
-                : undefined;
+              : undefined;
 
         const blob = await renderElementToPngBlob(el, {
           fixedWidth,
@@ -347,11 +361,11 @@ export function BatchPngExportModal({
                   <span>一键导出全套方案</span>
                 </span>
                 <span className="batch-count-pill">
-                  {batchTasks.length || defaultFullCount} 张
+                  {batchTasks.length} 张
                 </span>
               </div>
               <span className="batch-mode-desc">
-                自动覆盖 {activeMonth.plans.map((p) => formatMoney(p.basePrincipal, 'compact')).join(' / ')} 本金 × 普通2期 · 推广3期 · 合伙人4期
+                自动覆盖 {activeMonth.plans.map((p) => formatPrincipalLabel(p.basePrincipal)).join(' / ')} 本金 × 普通2期 · 推广3期 · 合伙人4期
               </span>
             </button>
           </div>
@@ -569,8 +583,9 @@ export function BatchPngExportModal({
                   : currentRenderTask.kind === 'mindmap'
                     ? 1360
                     : currentRenderTask.kind === 'report-desktop'
-                      ? 1240
+                      ? 'max-content'
                       : undefined,
+              minWidth: currentRenderTask.kind === 'report-desktop' ? 1240 : undefined,
             }}
           >
             {(currentRenderTask.kind === 'report-desktop' ||

@@ -1,10 +1,134 @@
 import type { ComputedTierSheet } from '../../shared/types.ts';
+import { unicodeRangeIntersects } from './fonts.ts';
 import { sanitizeFileNamePart } from './zip.ts';
 
 export interface ExportPngOptions {
   fixedWidth?: number;
   hideBlankRows?: boolean;
   backgroundColor?: string;
+}
+
+const fontDataUrlCache = new Map<string, Promise<string | null>>();
+
+function normalizeFontFamilyName(name: string): string {
+  return name.trim().replace(/^["']|["']$/g, '').toLowerCase();
+}
+
+function collectUsedCodePoints(root: HTMLElement): Set<number> {
+  const codePoints = new Set<number>();
+  const text = root.textContent || '';
+  for (const ch of text) {
+    const cp = ch.codePointAt(0);
+    if (cp !== undefined) {
+      codePoints.add(cp);
+    }
+  }
+  return codePoints;
+}
+
+function collectActiveFontFamilies(root: HTMLElement): Set<string> {
+  const families = new Set<string>();
+  const sources = [
+    typeof document !== 'undefined' && document.body
+      ? window.getComputedStyle(document.body).fontFamily
+      : '',
+    window.getComputedStyle(root).fontFamily,
+  ];
+  for (const famList of sources) {
+    for (const part of famList.split(',')) {
+      const norm = normalizeFontFamilyName(part);
+      if (norm) families.add(norm);
+    }
+  }
+  return families;
+}
+
+function fetchFontAsDataUrl(absoluteUrl: string): Promise<string | null> {
+  let cached = fontDataUrlCache.get(absoluteUrl);
+  if (!cached) {
+    cached = fetch(absoluteUrl, { credentials: 'same-origin' })
+      .then((res) => (res.ok ? res.blob() : null))
+      .then((blob) => {
+        if (!blob) return null;
+        return new Promise<string | null>((resolve) => {
+          const reader = new FileReader();
+          reader.onloadend = () =>
+            resolve(typeof reader.result === 'string' ? reader.result : null);
+          reader.onerror = () => resolve(null);
+          reader.readAsDataURL(blob);
+        });
+      })
+      .catch(() => null);
+    fontDataUrlCache.set(absoluteUrl, cached);
+  }
+  return cached;
+}
+
+async function buildUsedFontEmbedCSS(targetEl: HTMLElement): Promise<string> {
+  if (typeof document === 'undefined' || !document.styleSheets) {
+    return '';
+  }
+
+  const activeFamilies = collectActiveFontFamilies(targetEl);
+  const usedCodePoints = collectUsedCodePoints(targetEl);
+  const matchedRules: Array<{ cssText: string; baseHref: string }> = [];
+
+  for (const sheet of Array.from(document.styleSheets)) {
+    let rules: CSSRuleList;
+    try {
+      rules = sheet.cssRules;
+    } catch {
+      continue;
+    }
+    const baseHref = sheet.href || window.location.href;
+    for (const rule of Array.from(rules)) {
+      if (rule.type !== CSSRule.FONT_FACE_RULE) continue;
+      const fontRule = rule as CSSFontFaceRule;
+      const family = normalizeFontFamilyName(
+        fontRule.style.getPropertyValue('font-family'),
+      );
+      if (!family || !activeFamilies.has(family)) continue;
+
+      const src = fontRule.style.getPropertyValue('src');
+      if (!src || !src.includes('url(')) continue;
+
+      const unicodeRange = fontRule.style.getPropertyValue('unicode-range');
+      if (!unicodeRangeIntersects(unicodeRange, usedCodePoints)) continue;
+
+      matchedRules.push({ cssText: fontRule.cssText, baseHref });
+    }
+  }
+
+  if (matchedRules.length === 0) {
+    return '';
+  }
+
+  const inlined = await Promise.all(
+    matchedRules.map(async ({ cssText, baseHref }) => {
+      const urlRegex = /url\((["']?)([^"')]+)\1\)/g;
+      const matches = Array.from(cssText.matchAll(urlRegex));
+      if (matches.length === 0) return '';
+
+      let rewritten = cssText;
+      for (const m of matches) {
+        const rawUrl = m[2];
+        if (!rawUrl || rawUrl.startsWith('data:')) continue;
+        let absUrl: string;
+        try {
+          absUrl = new URL(rawUrl, baseHref).href;
+        } catch {
+          continue;
+        }
+        const dataUrl = await fetchFontAsDataUrl(absUrl);
+        if (dataUrl) {
+          rewritten = rewritten.replace(m[0], `url("${dataUrl}")`);
+        }
+      }
+      return rewritten;
+    }),
+  );
+
+  return inlined.filter(Boolean).join('\n');
 }
 
 export function resolveExportBackgroundColor(targetEl?: HTMLElement): string {
@@ -50,17 +174,14 @@ export async function renderElementToPngBlob(
 ): Promise<Blob> {
   const { toPng } = await import('html-to-image');
 
+  if (typeof document !== 'undefined' && document.fonts?.ready) {
+    await document.fonts.ready;
+  }
+
   const options: ExportPngOptions =
     typeof fixedWidthOrOptions === 'number'
       ? { fixedWidth: fixedWidthOrOptions }
       : fixedWidthOrOptions ?? {};
-
-  const tableEl = targetEl.querySelector('.yield-table') as HTMLElement | null;
-  const computedWidth =
-    options.fixedWidth ??
-    (tableEl
-      ? Math.max(targetEl.scrollWidth, tableEl.scrollWidth + 56)
-      : targetEl.scrollWidth);
 
   const bgColor = options.backgroundColor ?? resolveExportBackgroundColor(targetEl);
 
@@ -70,18 +191,34 @@ export async function renderElementToPngBlob(
   if (options.hideBlankRows) {
     targetEl.classList.add('hide-blank-on-export');
   }
-  targetEl.style.width = `${computedWidth}px`;
-  targetEl.style.minWidth = `${computedWidth}px`;
 
   try {
+    // Allow overflow:visible capture styles to apply before measuring table width
     await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
-    await new Promise((resolve) => setTimeout(resolve, 70));
+
+    const tableEl = targetEl.querySelector('.yield-table') as HTMLElement | null;
+    const minDesktopWidth = targetEl.classList.contains('desktop') ? 1240 : 0;
+    const measuredTableWidth = tableEl ? tableEl.scrollWidth + 64 : 0;
+    const computedWidth =
+      options.fixedWidth ??
+      Math.max(targetEl.scrollWidth, measuredTableWidth, minDesktopWidth);
+
+    targetEl.style.width = `${computedWidth}px`;
+    targetEl.style.minWidth = `${computedWidth}px`;
+
+    await new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve(undefined))),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 80));
+
+    const fontEmbedCSS = await buildUsedFontEmbedCSS(targetEl);
 
     const dataUrl = await toPng(targetEl, {
       pixelRatio: 2,
       backgroundColor: bgColor,
-      cacheBust: true,
+      cacheBust: false,
       width: computedWidth,
+      fontEmbedCSS,
     });
 
     return dataUrlToBlob(dataUrl);

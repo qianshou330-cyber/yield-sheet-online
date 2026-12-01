@@ -74,8 +74,28 @@
   --shadow-popover: 0 16px 40px -8px rgba(15, 23, 42, 0.18), 0 2px 8px rgba(15, 23, 42, 0.06);
   --shadow-sticky-r: 4px 0 10px -4px rgba(15, 23, 42, 0.09);
 
-  /* Fonts (100% local system stack, zero external CDN requests) */
-  --font-sans: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  /* Fonts (100% self-hosted on own server, zero external CDN requests)
+     Default: Apple Silky Full Rounded (Nunito Variable + LXGW 975 Yuan SC) */
+  --font-sans: 'Nunito Variable', 'LXGW 975 Yuan SC', 'PingFang SC', 'Hiragino Sans GB', -apple-system, BlinkMacSystemFont, 'Microsoft YaHei', sans-serif;
+}
+
+:root[data-font="apple-round"] {
+  --font-sans: 'Nunito Variable', 'LXGW 975 Yuan SC', 'PingFang SC', 'Hiragino Sans GB', -apple-system, BlinkMacSystemFont, 'Microsoft YaHei', sans-serif;
+}
+
+:root[data-font="apple-pingfang"] {
+  --font-sans: 'Nunito Variable', 'PingFang SC', 'MiSans VF', 'Hiragino Sans GB', -apple-system, BlinkMacSystemFont, 'Microsoft YaHei', sans-serif;
+}
+
+:root[data-font="alimama-fangyuan"] {
+  --font-sans: 'Nunito Variable', 'Alimama FangYuanTi VF', 'PingFang SC', 'Hiragino Sans GB', -apple-system, BlinkMacSystemFont, 'Microsoft YaHei', sans-serif;
+}
+
+:root[data-font="alimama-fangyuan"] body,
+:root[data-font="alimama-fangyuan"] button,
+:root[data-font="alimama-fangyuan"] input,
+:root[data-font="alimama-fangyuan"] select {
+  font-variation-settings: 'BEVL' 100;
 }
 
 /* ============================================================

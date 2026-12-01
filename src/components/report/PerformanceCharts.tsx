@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import type { ReportAnalytics } from '../../../shared/analytics.ts';
 import type { NumberFormatMode } from '../../../shared/types.ts';
 import { formatMoney, formatSignedMoney } from '../../utils/format.ts';
@@ -26,6 +27,7 @@ export function CumulativeProfitChart({
   numberFormat,
   compact = false,
 }: PerformanceChartsProps) {
+  const reactId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const { points } = analytics;
   if (points.length === 0) {
     return (
@@ -85,7 +87,7 @@ export function CumulativeProfitChart({
   );
 
   const last = coords[coords.length - 1];
-  const gradId = compact ? 'cumAreaGradCompact' : 'cumAreaGradFull';
+  const gradId = `${compact ? 'cumAreaGradCompact' : 'cumAreaGradFull'}-${reactId}`;
 
   return (
     <div className="report-chart-card">
