@@ -1901,3 +1901,231 @@ tr:hover .empty-hint {
   background: var(--bg-muted);
   color: var(--text-primary);
 }
+
+/* Release Notes (What's New) Modal */
+.release-modal-card {
+  overflow: hidden;
+}
+
+.release-modal-hero {
+  background: linear-gradient(135deg, #0b1528 0%, #132544 65%, #1d355d 100%);
+  color: #f8fafc;
+  padding: 18px 22px 16px;
+}
+
+.release-modal-hero-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.release-version-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(200, 155, 60, 0.22);
+  border: 1px solid rgba(232, 194, 102, 0.55);
+  color: #f6d98c;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.release-date-tag {
+  font-size: 12px;
+  color: rgba(226, 232, 240, 0.78);
+}
+
+.release-close-btn {
+  margin-left: auto;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: #e2e8f0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 140ms ease;
+}
+
+.release-close-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.release-modal-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: #ffffff;
+}
+
+.release-modal-subtitle {
+  margin: 6px 0 0;
+  font-size: 12.75px;
+  color: rgba(226, 232, 240, 0.85);
+}
+
+.release-modal-body {
+  max-height: 58vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.release-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.release-group {
+  border-radius: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-subtle);
+  background: #f8fafc;
+}
+
+.release-group.added {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+}
+
+.release-group.improved {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+}
+
+.release-group.fixed {
+  background: #fffbeb;
+  border-color: #fde68a;
+}
+
+.release-group-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  margin-bottom: 7px;
+  color: var(--text-primary);
+}
+
+.release-group.added .release-group-title {
+  color: #065f46;
+}
+
+.release-group.improved .release-group-title {
+  color: #1e40af;
+}
+
+.release-group.fixed .release-group-title {
+  color: #92400e;
+}
+
+.release-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #1e293b;
+}
+
+.release-past-wrap {
+  border-top: 1px dashed var(--border-subtle);
+  padding-top: 10px;
+}
+
+.release-past-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 4px 2px;
+}
+
+.release-past-toggle:hover {
+  color: var(--text-primary);
+}
+
+.release-past-list {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.release-past-card {
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 12px;
+  background: #ffffff;
+}
+
+.release-past-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+.release-past-head span {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.release-footer-hint {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* Live New App Version Banner */
+.update-available-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 16px;
+  background: linear-gradient(90deg, #0f1f3d 0%, #1b3664 100%);
+  color: #f8fafc;
+  font-size: 13px;
+  border-bottom: 1px solid rgba(232, 194, 102, 0.35);
+}
+
+.update-available-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.update-available-btn {
+  border: 1px solid rgba(232, 194, 102, 0.7);
+  background: rgba(200, 155, 60, 0.25);
+  color: #fde68a;
+  font-size: 12.5px;
+  font-weight: 650;
+  padding: 4px 12px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.update-available-btn:hover {
+  background: rgba(200, 155, 60, 0.4);
+}
+

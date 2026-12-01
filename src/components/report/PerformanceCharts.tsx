@@ -198,7 +198,7 @@ export function CumulativeProfitChart({
           fill="#065f46"
           className="tabular-nums"
         >
-          +{formatMoney(last.point.cumulativeProfit, numberFormat)}
+          {formatSignedMoney(last.point.cumulativeProfit, numberFormat)}
         </text>
       </svg>
 

@@ -23,7 +23,7 @@ import {
   type WorkbookState,
 } from '../../../shared/types.ts';
 import { exportElementToPng, exportSheetToExcel } from '../../utils/export.ts';
-import { formatMoney, formatSignedMoney } from '../../utils/format.ts';
+import { formatMoney, formatSignedMoney, formatSignedRate } from '../../utils/format.ts';
 import { DesktopReportTable } from './DesktopReportTable.tsx';
 import { MobilePosterView } from './MobilePosterView.tsx';
 import { CumulativeProfitChart, DailyCadenceChart } from './PerformanceCharts.tsx';
@@ -309,7 +309,7 @@ export function ClientReportView({
                   <div className="masthead-stat">
                     <span className="masthead-stat-label">累计本金收益率</span>
                     <strong className="masthead-stat-gold">
-                      +{activeSheet.summary.totalReturnRate.toFixed(2)}%
+                      {formatSignedRate(activeSheet.summary.totalReturnRate)}
                     </strong>
                   </div>
                 </div>
@@ -354,7 +354,7 @@ export function ClientReportView({
                   <span className="rk-desc">
                     最高单日{' '}
                     {analytics.peakDay
-                      ? `${analytics.peakDay.dateLabel} (+${formatMoney(analytics.peakDay.profit, numberFormat)})`
+                      ? `${analytics.peakDay.dateLabel} (${formatSignedMoney(analytics.peakDay.profit, numberFormat)})`
                       : '—'}
                   </span>
                 </div>

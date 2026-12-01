@@ -32,6 +32,14 @@ export function formatRate(rate: number | null | undefined): string {
   return `${rate.toFixed(2)}%`;
 }
 
+export function formatSignedRate(rate: number | null | undefined): string {
+  if (rate === null || rate === undefined || !Number.isFinite(rate)) {
+    return '—';
+  }
+  const prefix = rate > 0 ? '+' : '';
+  return `${prefix}${rate.toFixed(2)}%`;
+}
+
 export function formatTimeClock(iso: string | null): string {
   if (!iso) return '';
   const d = new Date(iso);
@@ -78,6 +86,9 @@ export function parseRateInput(
   }
 
   cleaned = cleaned.replace(/[%％]/g, '').trim();
+  if (!cleaned) {
+    return { rate: null, isLossComp, valid: false };
+  }
   const num = Number(cleaned);
   if (!Number.isFinite(num)) {
     return { rate: null, isLossComp, valid: false };

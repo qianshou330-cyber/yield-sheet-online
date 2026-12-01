@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { CalendarDays, Plus, Repeat2, Trash2 } from 'lucide-react';
 import {
   ASSET_SUGGESTIONS,
@@ -61,6 +61,7 @@ export function YieldTable({
     rowId: string;
     kind: 'local' | 'remote';
   } | null>(null);
+  const tableRef = useRef<HTMLTableElement>(null);
 
   useEffect(() => {
     if (!flashRow) return;
@@ -77,6 +78,81 @@ export function YieldTable({
   const sessionColSpan = (sessionCount - 1) * 4 + 3;
   const hasAnyFilledDay = sheet.summary.filledDays > 0;
 
+  const handleCellNavigate = useCallback(
+    (rowIdx: number, colIdx: number, dir: 'next' | 'prev' | 'down') => {
+      const table = tableRef.current;
+      if (!table) return;
+
+      const activateCell = (cell: HTMLElement | null) => {
+        if (!cell) return;
+        window.requestAnimationFrame(() => {
+          const trigger = cell.querySelector<HTMLElement>('[role="button"]');
+          if (trigger) {
+            trigger.click();
+          }
+        });
+      };
+
+      if (dir === 'down') {
+        for (let r = rowIdx + 1; r < sheet.rows.length; r += 1) {
+          const target = table.querySelector<HTMLElement>(
+            `td[data-nav-row="${r}"][data-nav-col="${colIdx}"]`,
+          );
+          if (target) {
+            activateCell(target);
+            return;
+          }
+        }
+        return;
+      }
+
+      const maxCol = sessionCount * 2;
+      if (dir === 'next') {
+        if (colIdx < maxCol) {
+          const sameRow = table.querySelector<HTMLElement>(
+            `td[data-nav-row="${rowIdx}"][data-nav-col="${colIdx + 1}"]`,
+          );
+          if (sameRow) {
+            activateCell(sameRow);
+            return;
+          }
+        }
+        // Wrap to first trading session asset cell (col 1) on the next available trading row
+        for (let r = rowIdx + 1; r < sheet.rows.length; r += 1) {
+          const nextRowFirst =
+            table.querySelector<HTMLElement>(`td[data-nav-row="${r}"][data-nav-col="1"]`) ??
+            table.querySelector<HTMLElement>(`td[data-nav-row="${r}"][data-nav-col="0"]`);
+          if (nextRowFirst) {
+            activateCell(nextRowFirst);
+            return;
+          }
+        }
+        return;
+      }
+
+      // dir === 'prev'
+      if (colIdx > 0) {
+        const sameRowPrev = table.querySelector<HTMLElement>(
+          `td[data-nav-row="${rowIdx}"][data-nav-col="${colIdx - 1}"]`,
+        );
+        if (sameRowPrev) {
+          activateCell(sameRowPrev);
+          return;
+        }
+      }
+      for (let r = rowIdx - 1; r >= 0; r -= 1) {
+        const prevRowLast =
+          table.querySelector<HTMLElement>(`td[data-nav-row="${r}"][data-nav-col="${maxCol}"]`) ??
+          table.querySelector<HTMLElement>(`td[data-nav-row="${r}"][data-nav-col="0"]`);
+        if (prevRowLast) {
+          activateCell(prevRowLast);
+          return;
+        }
+      }
+    },
+    [sheet.rows.length, sessionCount],
+  );
+
   return (
     <>
       <datalist id="asset-suggestions">
@@ -88,7 +164,7 @@ export function YieldTable({
       <div
         className={`table-scroll-container table-align-${tableAlign} ${compactRows ? 'compact-rows' : ''}`}
       >
-        <table className="yield-table" aria-label={sheet.title}>
+        <table ref={tableRef} className="yield-table" aria-label={sheet.title}>
           <thead>
             <tr className="header-group-row">
               <th className="th-base sticky-col-date" rowSpan={2}>
@@ -135,7 +211,7 @@ export function YieldTable({
           </thead>
 
           <tbody>
-            {sheet.rows.map((row) => {
+            {sheet.rows.map((row, rowIdx) => {
               const isFlashing = activeFlash?.rowId === row.id;
               const flashClass = isFlashing
                 ? activeFlash.kind === 'remote'
@@ -151,7 +227,7 @@ export function YieldTable({
                   className={`${row.rowType === 'weekend' ? 'row-weekend' : ''} ${isBlankForExport ? 'row-blank' : ''} ${flashClass}`}
                 >
                   {/* Sticky Date Cell */}
-                  <td className="sticky-col-date">
+                  <td className="sticky-col-date" data-nav-row={rowIdx} data-nav-col={0}>
                     <div className="cell-inner date-cell-inner">
                       <EditableTextCell
                         value={row.dateLabel}
@@ -159,6 +235,7 @@ export function YieldTable({
                         placeholder="日期"
                         className="date-inline-cell"
                         ariaLabel={`编辑日期 ${row.dateLabel}`}
+                        onNavigate={(dir) => handleCellNavigate(rowIdx, 0, dir)}
                         onCommit={(nextVal) => {
                           if (nextVal) {
                             onPatchMarketRow(row.id, { dateLabel: nextVal });
@@ -217,14 +294,17 @@ export function YieldTable({
                   ) : (
                     row.sessions.map((session, sIdx) => {
                       const isLast = sIdx === sessionCount - 1;
+                      const assetCol = 1 + sIdx * 2;
+                      const rateCol = 2 + sIdx * 2;
                       return (
                         <Fragment key={`${row.id}-s-${sIdx}`}>
-                          <td className="col-asset">
+                          <td className="col-asset" data-nav-row={rowIdx} data-nav-col={assetCol}>
                             <EditableTextCell
                               value={session.asset}
                               placeholder="品种"
                               listId="asset-suggestions"
                               ariaLabel={`${row.dateLabel} 第${sIdx + 1}期品种`}
+                              onNavigate={(dir) => handleCellNavigate(rowIdx, assetCol, dir)}
                               onCommit={(nextAsset) =>
                                 onPatchMarketRow(row.id, {
                                   sessionIndex: sIdx,
@@ -233,12 +313,13 @@ export function YieldTable({
                               }
                             />
                           </td>
-                          <td className="col-rate">
+                          <td className="col-rate" data-nav-row={rowIdx} data-nav-col={rateCol}>
                             <EditableRateCell
                               rate={session.rate}
                               isLossComp={session.isLossComp}
                               ariaLabel={`${row.dateLabel} 第${sIdx + 1}期涨幅`}
                               onInvalidInput={onInvalidInput}
+                              onNavigate={(dir) => handleCellNavigate(rowIdx, rateCol, dir)}
                               onCommit={(nextRate, nextLossComp) =>
                                 onPatchMarketRow(row.id, {
                                   sessionIndex: sIdx,

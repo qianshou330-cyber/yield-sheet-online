@@ -19,6 +19,7 @@ import {
   type PlanPatchPayload,
   type UpdateMonthPayload,
 } from '../shared/mutations.ts';
+import { CURRENT_APP_VERSION } from '../shared/releaseNotes.ts';
 import type {
   RoundingMode,
   RowType,
@@ -57,13 +58,13 @@ export interface AppServerHandle {
   close: () => Promise<void>;
 }
 
-function sendJson(res: ServerResponse, statusCode: number, data: unknown): void {
+function sendJson(res: ServerResponse, statusCode: number, data: unknown, headOnly = false): void {
   const body = JSON.stringify(data);
   res.writeHead(statusCode, {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
   });
-  res.end(body);
+  res.end(headOnly ? undefined : body);
 }
 
 async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
@@ -91,13 +92,23 @@ function serveStaticFile(
   reqPath: string,
   staticDir: string,
   res: ServerResponse,
+  headOnly = false,
 ): boolean {
   if (!fs.existsSync(staticDir)) return false;
+
+  // Reject hidden dotfiles (e.g. /.env, /.git/config) immediately
+  if (reqPath.split('/').some((seg) => seg.startsWith('.') && seg.length > 1)) {
+    return false;
+  }
 
   const safePath = path.normalize(reqPath).replace(/^(\.\.(\/|\\|$))+/, '');
   let targetFile = path.join(staticDir, safePath === '/' ? 'index.html' : safePath);
 
   if (!fs.existsSync(targetFile) || fs.statSync(targetFile).isDirectory()) {
+    // Do not fall back to index.html for missing files with explicit asset extensions
+    if (safePath !== '/' && path.extname(safePath)) {
+      return false;
+    }
     const indexHtml = path.join(staticDir, 'index.html');
     if (!fs.existsSync(indexHtml)) return false;
     targetFile = indexHtml;
@@ -113,7 +124,11 @@ function serveStaticFile(
       ? 'public, max-age=31536000, immutable'
       : 'no-cache',
   });
-  fs.createReadStream(targetFile).pipe(res);
+  if (headOnly) {
+    res.end();
+  } else {
+    fs.createReadStream(targetFile).pipe(res);
+  }
   return true;
 }
 
@@ -123,13 +138,14 @@ export function createAppServer(options: AppServerOptions): AppServerHandle {
 
   const server = http.createServer(async (req, res) => {
     const method = req.method ?? 'GET';
+    const isHead = method === 'HEAD';
     const urlObj = new URL(req.url ?? '/', 'http://localhost');
     const pathname = urlObj.pathname;
     const queryMonthId = urlObj.searchParams.get('monthId') ?? undefined;
 
     // Basic CORS support for cross-origin frontends (e.g. GitHub Pages -> custom backend)
     res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, POST, PATCH, PUT, DELETE, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Client-Id');
 
     if (method === 'OPTIONS') {
@@ -144,15 +160,21 @@ export function createAppServer(options: AppServerOptions): AppServerHandle {
           ? req.headers['x-client-id']
           : undefined;
 
-      if (method === 'GET' && pathname === '/api/health') {
+      if ((method === 'GET' || isHead) && pathname === '/api/health') {
         const snap = store.getSnapshot();
-        sendJson(res, 200, {
-          ok: true,
-          version: snap.version,
-          onlineCount: sse.getOnlineCount(),
-          realtime: 'sse',
-          storage: 'node-sqlite',
-        });
+        sendJson(
+          res,
+          200,
+          {
+            ok: true,
+            version: snap.version,
+            onlineCount: sse.getOnlineCount(),
+            realtime: 'sse',
+            storage: 'node-sqlite',
+            appVersion: CURRENT_APP_VERSION,
+          },
+          isHead,
+        );
         return;
       }
 
@@ -607,15 +629,19 @@ export function createAppServer(options: AppServerOptions): AppServerHandle {
       }
 
       if (pathname.startsWith('/api/')) {
-        sendJson(res, 404, { error: 'API endpoint not found' });
+        sendJson(res, 404, { error: 'API endpoint not found' }, isHead);
         return;
       }
 
-      if (options.staticDir && serveStaticFile(pathname, options.staticDir, res)) {
+      if (
+        (method === 'GET' || isHead) &&
+        options.staticDir &&
+        serveStaticFile(pathname, options.staticDir, res, isHead)
+      ) {
         return;
       }
 
-      sendJson(res, 404, { error: 'Not found' });
+      sendJson(res, 404, { error: 'Not found' }, isHead);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Internal server error';
       const status =

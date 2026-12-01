@@ -1,7 +1,12 @@
 import { CalendarDays, ShieldCheck } from 'lucide-react';
 import type { ReportAnalytics } from '../../../shared/analytics.ts';
 import type { ComputedTierSheet, NumberFormatMode } from '../../../shared/types.ts';
-import { formatMoney, formatRate, formatSignedMoney } from '../../utils/format.ts';
+import {
+  formatMoney,
+  formatRate,
+  formatSignedMoney,
+  formatSignedRate,
+} from '../../utils/format.ts';
 import { CumulativeProfitChart } from './PerformanceCharts.tsx';
 import { TierComparisonStrip } from './TierComparisonStrip.tsx';
 
@@ -53,7 +58,7 @@ export function MobilePosterView({
             </div>
             <div>
               <span className="poster-hero-label">本金收益率</span>
-              <strong className="gold">+{sheet.summary.totalReturnRate.toFixed(2)}%</strong>
+              <strong className="gold">{formatSignedRate(sheet.summary.totalReturnRate)}</strong>
             </div>
           </div>
         </div>
@@ -201,7 +206,7 @@ export function MobilePosterView({
                       <strong className="poster-day-profit">
                         {row.dailyTotalProfit === null
                           ? '—'
-                          : `+${formatMoney(row.dailyTotalProfit, numberFormat)}`}
+                          : formatSignedMoney(row.dailyTotalProfit, numberFormat)}
                       </strong>
                     </div>
                     <span className="poster-day-pos">

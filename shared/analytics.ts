@@ -77,7 +77,7 @@ export function computeReportAnalytics(
 
   const points: DailyChartPoint[] = [];
   let cumulativeProfit = 0;
-  let maxDailyProfit = 0;
+  let maxDailyProfit = Number.NEGATIVE_INFINITY;
   let minDailyProfit = Number.POSITIVE_INFINITY;
   let peakDay: { dateLabel: string; profit: number } | null = null;
   let positiveDays = 0;
@@ -135,6 +135,9 @@ export function computeReportAnalytics(
     });
   }
 
+  if (!Number.isFinite(maxDailyProfit)) {
+    maxDailyProfit = 0;
+  }
   if (!Number.isFinite(minDailyProfit)) {
     minDailyProfit = 0;
   }

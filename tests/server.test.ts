@@ -186,4 +186,39 @@ describe('Collaborative backend REST + SQLite + SSE', () => {
       fs.rmSync(seedDir, { recursive: true, force: true });
     }
   });
+
+  it('exposes appVersion on /api/health, supports HEAD, and rejects dotfiles and missing assets with 404', async () => {
+    const staticDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yield-sheet-static-'));
+    fs.writeFileSync(path.join(staticDir, 'index.html'), '<!doctype html><html>ok</html>');
+    const staticHandle = createAppServer({ dataDir: tmpDir, staticDir });
+    try {
+      await new Promise<void>((resolve) => {
+        staticHandle.server.listen(0, '127.0.0.1', () => resolve());
+      });
+      const addr = staticHandle.server.address();
+      if (!addr || typeof addr === 'string') throw new Error('No port bound');
+      const staticBase = `http://127.0.0.1:${addr.port}`;
+
+      const healthRes = await fetch(`${staticBase}/api/health`);
+      const healthJson = (await healthRes.json()) as { ok: boolean; appVersion?: string };
+      expect(healthJson.ok).toBe(true);
+      expect(typeof healthJson.appVersion).toBe('string');
+      expect(healthJson.appVersion!.length).toBeGreaterThan(0);
+
+      const headHealth = await fetch(`${staticBase}/api/health`, { method: 'HEAD' });
+      expect(headHealth.status).toBe(200);
+
+      const rootHead = await fetch(`${staticBase}/`, { method: 'HEAD' });
+      expect(rootHead.status).toBe(200);
+
+      const envProbe = await fetch(`${staticBase}/.env`);
+      expect(envProbe.status).toBe(404);
+
+      const missingAsset = await fetch(`${staticBase}/assets/does-not-exist.js`);
+      expect(missingAsset.status).toBe(404);
+    } finally {
+      await staticHandle.close();
+      fs.rmSync(staticDir, { recursive: true, force: true });
+    }
+  });
 });

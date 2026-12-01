@@ -16,6 +16,7 @@ import {
   type PlanPatchPayload,
   type UpdateMonthPayload,
 } from '../../shared/mutations.ts';
+import { CURRENT_APP_VERSION } from '../../shared/releaseNotes.ts';
 import { createSeedWorkbook, normalizeWorkbook } from '../../shared/seedData.ts';
 import type {
   HealthResponse,
@@ -279,8 +280,9 @@ export async function probeBackendHealthWithRetry(
 ): Promise<{ ok: boolean; info?: HealthResponse; error?: string }> {
   let result = await probeBackendHealth(candidateBase);
   for (let attempt = 0; !result.ok && attempt < retries; attempt += 1) {
+    const delay = retryDelayMs * (attempt + 1);
     await new Promise<void>((resolve) => {
-      globalThis.setTimeout(resolve, retryDelayMs);
+      globalThis.setTimeout(resolve, delay);
     });
     result = await probeBackendHealth(candidateBase);
   }
@@ -292,15 +294,21 @@ export function isStaticGitHubPagesHost(): boolean {
   return window.location.hostname.toLowerCase().endsWith('.github.io');
 }
 
+export function isSelfHostedServerOrigin(): boolean {
+  if (typeof window === 'undefined') return false;
+  return !isStaticGitHubPagesHost();
+}
+
 export async function detectConnection(): Promise<StorageConnectionInfo> {
   if (detectedConnection) return detectedConnection;
   if (!modeDetectPromise) {
     modeDetectPromise = (async () => {
       const apiBase = getEffectiveApiBase();
-      const shouldProbeServer = Boolean(apiBase) || !isStaticGitHubPagesHost();
+      const selfHosted = isSelfHostedServerOrigin();
+      const shouldProbeServer = Boolean(apiBase) || selfHosted;
 
       if (shouldProbeServer) {
-        const probed = await probeBackendHealthWithRetry(apiBase, 1);
+        const probed = await probeBackendHealthWithRetry(apiBase, selfHosted ? 2 : 1);
         if (probed.ok && probed.info) {
           const realtime: RealtimeTransport =
             probed.info.realtime === 'ws' || probed.info.realtime === 'sse'
@@ -315,6 +323,15 @@ export async function detectConnection(): Promise<StorageConnectionInfo> {
           };
           emitConnectionUpdate();
           return detectedConnection;
+        }
+
+        // On a self-hosted server (e.g. user's own VPS), never silently fall back to GitHub
+        // or browser localStorage — keep the user's server as the single authoritative store.
+        if (selfHosted && !apiBase) {
+          modeDetectPromise = null;
+          throw new Error(
+            `暂时无法连接到服务器（${probed.error || '网络波动'}），请检查网络后点击重试`,
+          );
         }
       }
 
@@ -1213,220 +1230,230 @@ export function subscribeEvents(handlers: {
   onStatusChange: (connected: boolean) => void;
   onReconnect?: () => void;
   getCurrentVersion?: () => number;
+  onNewAppVersion?: (nextAppVersion: string) => void;
 }): () => void {
   let cleanup: (() => void) | null = null;
   let cancelled = false;
 
-  void detectConnection().then((conn) => {
-    if (cancelled) return;
+  void detectConnection()
+    .then((conn) => {
+      if (cancelled) return;
 
-    if (conn.mode === 'server' && conn.realtime === 'ws') {
-      let ws: WebSocket | null = null;
-      let pingTimer: number | null = null;
-      let reconnectTimer: number | null = null;
-      let backoffMs = 1000;
-      let hasConnectedOnce = false;
+      if (conn.mode === 'server' && conn.realtime === 'ws') {
+        let ws: WebSocket | null = null;
+        let pingTimer: number | null = null;
+        let reconnectTimer: number | null = null;
+        let backoffMs = 1000;
+        let hasConnectedOnce = false;
 
-      const clearTimers = () => {
-        if (pingTimer !== null) {
-          window.clearInterval(pingTimer);
-          pingTimer = null;
-        }
-        if (reconnectTimer !== null) {
-          window.clearTimeout(reconnectTimer);
-          reconnectTimer = null;
-        }
-      };
-
-      const connect = () => {
-        if (cancelled) return;
-        const wsUrl = buildWebSocketUrl(conn.apiBase);
-        ws = new WebSocket(wsUrl);
-
-        ws.onopen = () => {
-          if (cancelled) return;
-          const isReconnect = hasConnectedOnce;
-          hasConnectedOnce = true;
-          backoffMs = 1000;
-          handlers.onStatusChange(true);
-          if (isReconnect) {
-            handlers.onReconnect?.();
+        const clearTimers = () => {
+          if (pingTimer !== null) {
+            window.clearInterval(pingTimer);
+            pingTimer = null;
           }
-          pingTimer = window.setInterval(() => {
-            if (ws && ws.readyState === WebSocket.OPEN) {
-              try {
-                ws.send('ping');
-              } catch {
-                // ignore
+          if (reconnectTimer !== null) {
+            window.clearTimeout(reconnectTimer);
+            reconnectTimer = null;
+          }
+        };
+
+        const connect = () => {
+          if (cancelled) return;
+          const wsUrl = buildWebSocketUrl(conn.apiBase);
+          ws = new WebSocket(wsUrl);
+
+          ws.onopen = () => {
+            if (cancelled) return;
+            const isReconnect = hasConnectedOnce;
+            hasConnectedOnce = true;
+            backoffMs = 1000;
+            handlers.onStatusChange(true);
+            if (isReconnect) {
+              handlers.onReconnect?.();
+            }
+            pingTimer = window.setInterval(() => {
+              if (ws && ws.readyState === WebSocket.OPEN) {
+                try {
+                  ws.send('ping');
+                } catch {
+                  // ignore
+                }
               }
+            }, 25000);
+          };
+
+          ws.onmessage = (evt) => {
+            if (typeof evt.data !== 'string' || evt.data === 'pong') return;
+            try {
+              const parsed = JSON.parse(evt.data) as SsePresenceEvent | SseUpdateEvent;
+              if (parsed.type === 'presence') {
+                handlers.onPresence(parsed);
+              } else if (parsed.type === 'workbook_updated') {
+                handlers.onUpdate({
+                  ...parsed,
+                  workbook: normalizeWorkbook(parsed.workbook),
+                });
+              }
+            } catch {
+              // ignore malformed frames
             }
-          }, 25000);
+          };
+
+          ws.onerror = () => {
+            handlers.onStatusChange(false);
+          };
+
+          ws.onclose = () => {
+            clearTimers();
+            if (cancelled) return;
+            handlers.onStatusChange(false);
+            reconnectTimer = window.setTimeout(() => {
+              backoffMs = Math.min(15000, Math.round(backoffMs * 1.7));
+              connect();
+            }, backoffMs);
+          };
         };
 
-        ws.onmessage = (evt) => {
-          if (typeof evt.data !== 'string' || evt.data === 'pong') return;
-          try {
-            const parsed = JSON.parse(evt.data) as SsePresenceEvent | SseUpdateEvent;
-            if (parsed.type === 'presence') {
-              handlers.onPresence(parsed);
-            } else if (parsed.type === 'workbook_updated') {
-              handlers.onUpdate({
-                ...parsed,
-                workbook: normalizeWorkbook(parsed.workbook),
-              });
-            }
-          } catch {
-            // ignore malformed frames
+        connect();
+        cleanup = () => {
+          clearTimers();
+          if (ws) {
+            ws.onclose = null;
+            ws.onerror = null;
+            ws.close();
+            ws = null;
           }
         };
+        return;
+      }
 
-        ws.onerror = () => {
-          handlers.onStatusChange(false);
-        };
-
-        ws.onclose = () => {
-          clearTimers();
-          if (cancelled) return;
-          handlers.onStatusChange(false);
-          reconnectTimer = window.setTimeout(() => {
-            backoffMs = Math.min(15000, Math.round(backoffMs * 1.7));
-            connect();
-          }, backoffMs);
-        };
-      };
-
-      connect();
-      cleanup = () => {
-        clearTimers();
-        if (ws) {
-          ws.onclose = null;
-          ws.onerror = null;
-          ws.close();
-          ws = null;
-        }
-      };
-      return;
-    }
-
-    if (conn.mode === 'server') {
-      const esUrl = buildApiUrl('/api/events', conn.apiBase);
-      const es = new EventSource(esUrl);
-      let hasOpenedOnce = false;
-      es.onopen = () => {
-        handlers.onStatusChange(true);
-        if (hasOpenedOnce) {
-          handlers.onReconnect?.();
-        }
-        hasOpenedOnce = true;
-      };
-      es.onerror = () => handlers.onStatusChange(false);
-      es.addEventListener('presence', (evt) => {
-        try {
-          handlers.onPresence(JSON.parse((evt as MessageEvent).data) as SsePresenceEvent);
-        } catch {
-          // ignore
-        }
-      });
-      es.addEventListener('workbook_updated', (evt) => {
-        try {
-          const parsed = JSON.parse((evt as MessageEvent).data) as SseUpdateEvent;
-          handlers.onUpdate({
-            ...parsed,
-            workbook: normalizeWorkbook(parsed.workbook),
-          });
-        } catch {
-          // ignore
-        }
-      });
-
-      // Lightweight periodic version check while tab is visible so stalled mobile/proxy SSE streams still stay in sync
-      const reconcileTimer = window.setInterval(() => {
-        if (cancelled || document.visibilityState !== 'visible') return;
-        void probeBackendHealth(conn.apiBase).then((res) => {
-          if (cancelled || !res.ok || !res.info) return;
-          handlers.onPresence({
-            type: 'presence',
-            onlineCount: res.info.onlineCount,
-          });
-          const currentVersion = handlers.getCurrentVersion?.();
-          if (
-            typeof currentVersion === 'number' &&
-            currentVersion > 0 &&
-            res.info.version !== currentVersion
-          ) {
+      if (conn.mode === 'server') {
+        const esUrl = buildApiUrl('/api/events', conn.apiBase);
+        const es = new EventSource(esUrl);
+        let hasOpenedOnce = false;
+        es.onopen = () => {
+          handlers.onStatusChange(true);
+          if (hasOpenedOnce) {
             handlers.onReconnect?.();
+          }
+          hasOpenedOnce = true;
+        };
+        es.onerror = () => handlers.onStatusChange(false);
+        es.addEventListener('presence', (evt) => {
+          try {
+            handlers.onPresence(JSON.parse((evt as MessageEvent).data) as SsePresenceEvent);
+          } catch {
+            // ignore
           }
         });
-      }, SERVER_RECONCILE_INTERVAL_MS);
+        es.addEventListener('workbook_updated', (evt) => {
+          try {
+            const parsed = JSON.parse((evt as MessageEvent).data) as SseUpdateEvent;
+            handlers.onUpdate({
+              ...parsed,
+              workbook: normalizeWorkbook(parsed.workbook),
+            });
+          } catch {
+            // ignore
+          }
+        });
 
-      cleanup = () => {
-        window.clearInterval(reconcileTimer);
-        es.close();
-      };
-      return;
-    }
-
-    // GitHub direct sync & Local browser fallback
-    handlers.onStatusChange(true);
-    handlers.onPresence({ type: 'presence', onlineCount: 1 });
-    let ch: BroadcastChannel | null = null;
-    if (typeof BroadcastChannel !== 'undefined') {
-      ch = new BroadcastChannel('yield-sheet-online');
-      ch.onmessage = (evt) => {
-        const data = evt.data as SseUpdateEvent;
-        if (data?.type === 'workbook_updated') {
-          handlers.onUpdate({
-            ...data,
-            workbook: normalizeWorkbook(data.workbook),
+        // Lightweight periodic version check while tab is visible so stalled mobile/proxy SSE streams still stay in sync
+        const reconcileTimer = window.setInterval(() => {
+          if (cancelled || document.visibilityState !== 'visible') return;
+          void probeBackendHealth(conn.apiBase).then((res) => {
+            if (cancelled || !res.ok || !res.info) return;
+            handlers.onPresence({
+              type: 'presence',
+              onlineCount: res.info.onlineCount,
+            });
+            if (res.info.appVersion && res.info.appVersion !== CURRENT_APP_VERSION) {
+              handlers.onNewAppVersion?.(res.info.appVersion);
+            }
+            const currentVersion = handlers.getCurrentVersion?.();
+            if (
+              typeof currentVersion === 'number' &&
+              currentVersion > 0 &&
+              res.info.version !== currentVersion
+            ) {
+              handlers.onReconnect?.();
+            }
           });
-        }
-      };
-    }
+        }, SERVER_RECONCILE_INTERVAL_MS);
 
-    let pollTimer: number | null = null;
-    if (conn.mode === 'github') {
-      pollTimer = window.setInterval(() => {
-        if (document.visibilityState !== 'visible') return;
-        if (hasPendingGitHubSync() || isLocalDirty()) return;
-        const cfg = readGitHubConfig();
-        // Poll automatically every 35s when authenticated (5,000 req/hr quota)
-        if (!cfg.token.trim()) return;
-        void fetchGitHubWorkbook(cfg)
-          .then((remote) => {
-            if (!remote.payload || cancelled) return;
-            const local = readLocalStateRaw();
-            if (!local || remote.payload.version > local.version) {
-              lastGitHubSha = remote.sha;
-              writeLocalState(
-                {
+        cleanup = () => {
+          window.clearInterval(reconcileTimer);
+          es.close();
+        };
+        return;
+      }
+
+      // GitHub direct sync & Local browser fallback
+      handlers.onStatusChange(true);
+      handlers.onPresence({ type: 'presence', onlineCount: 1 });
+      let ch: BroadcastChannel | null = null;
+      if (typeof BroadcastChannel !== 'undefined') {
+        ch = new BroadcastChannel('yield-sheet-online');
+        ch.onmessage = (evt) => {
+          const data = evt.data as SseUpdateEvent;
+          if (data?.type === 'workbook_updated') {
+            handlers.onUpdate({
+              ...data,
+              workbook: normalizeWorkbook(data.workbook),
+            });
+          }
+        };
+      }
+
+      let pollTimer: number | null = null;
+      if (conn.mode === 'github') {
+        pollTimer = window.setInterval(() => {
+          if (document.visibilityState !== 'visible') return;
+          if (hasPendingGitHubSync() || isLocalDirty()) return;
+          const cfg = readGitHubConfig();
+          // Poll automatically every 35s when authenticated (5,000 req/hr quota)
+          if (!cfg.token.trim()) return;
+          void fetchGitHubWorkbook(cfg)
+            .then((remote) => {
+              if (!remote.payload || cancelled) return;
+              const local = readLocalStateRaw();
+              if (!local || remote.payload.version > local.version) {
+                lastGitHubSha = remote.sha;
+                writeLocalState(
+                  {
+                    version: remote.payload.version,
+                    updatedAt: remote.payload.updatedAt,
+                    workbook: remote.payload.workbook,
+                  },
+                  '从 GitHub 云端同步最新数据',
+                  false,
+                );
+                handlers.onUpdate({
+                  type: 'workbook_updated',
                   version: remote.payload.version,
                   updatedAt: remote.payload.updatedAt,
+                  summary: remote.payload.summary || 'GitHub 云端新版本',
+                  clientId: 'github-remote',
                   workbook: remote.payload.workbook,
-                },
-                '从 GitHub 云端同步最新数据',
-                false,
-              );
-              handlers.onUpdate({
-                type: 'workbook_updated',
-                version: remote.payload.version,
-                updatedAt: remote.payload.updatedAt,
-                summary: remote.payload.summary || 'GitHub 云端新版本',
-                clientId: 'github-remote',
-                workbook: remote.payload.workbook,
-              });
-            }
-          })
-          .catch(() => {
-            // ignore background poll errors
-          });
-      }, 35000);
-    }
+                });
+              }
+            })
+            .catch(() => {
+              // ignore background poll errors
+            });
+        }, 35000);
+      }
 
-    cleanup = () => {
-      ch?.close();
-      if (pollTimer !== null) window.clearInterval(pollTimer);
-    };
-  });
+      cleanup = () => {
+        ch?.close();
+        if (pollTimer !== null) window.clearInterval(pollTimer);
+      };
+    })
+    .catch(() => {
+      if (!cancelled) {
+        handlers.onStatusChange(false);
+      }
+    });
 
   return () => {
     cancelled = true;

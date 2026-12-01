@@ -540,6 +540,12 @@ export function applyDeleteMonth(
 
   const removed = months[idx];
   months.splice(idx, 1);
+  for (const remaining of months) {
+    if (remaining.carryoverFromMonthId === monthId) {
+      remaining.startMode = 'fresh';
+      remaining.carryoverFromMonthId = undefined;
+    }
+  }
   if (draft.defaultMonthId === monthId) {
     draft.defaultMonthId = months[0].id;
   }

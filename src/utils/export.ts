@@ -121,7 +121,9 @@ export async function exportSheetToExcel(
   ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: headers.length - 1 } }];
 
   const wb = XLSX.utils.book_new();
-  const safeSheetName = `${sheet.monthLabel}-${sheet.meta.label}`.slice(0, 31);
+  const safeSheetName =
+    `${sheet.monthLabel}-${sheet.meta.label}`.replace(/[\\/?*[\]:]/g, '-').slice(0, 31) ||
+    '收益表';
   XLSX.utils.book_append_sheet(wb, ws, safeSheetName);
   XLSX.writeFile(wb, `${fileNameBase}.xlsx`);
 }

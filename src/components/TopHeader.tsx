@@ -13,6 +13,7 @@ import {
   RotateCcw,
   Settings,
   Share2,
+  Sparkles,
   Table2,
   Undo2,
   Upload,
@@ -44,6 +45,8 @@ interface TopHeaderProps {
   onChangeRoundingMode: (mode: RoundingMode) => void;
   onOpenReportView: () => void;
   onOpenCloudConfig: () => void;
+  onOpenReleaseNotes: () => void;
+  latestReleaseVersion: string;
   onCopyShareLink: () => void;
   onOpenHistory: () => void;
   onExportPng: () => void;
@@ -77,6 +80,8 @@ export function TopHeader({
   onChangeRoundingMode,
   onOpenReportView,
   onOpenCloudConfig,
+  onOpenReleaseNotes,
+  latestReleaseVersion,
   onCopyShareLink,
   onOpenHistory,
   onExportPng,
@@ -122,18 +127,18 @@ export function TopHeader({
 
   if (connection.mode === 'server') {
     if (saving) {
-      syncLabel = '云端保存中…';
+      syncLabel = '正在保存至服务器…';
       syncDotClass = 'saving';
     } else if (connected) {
-      syncLabel = `云端自动保存 · ${Math.max(1, onlineCount)} 人在线`;
+      syncLabel = `服务器实时同步 · ${Math.max(1, onlineCount)} 人在线`;
       syncDotClass = '';
       syncPillVariant = 'cloud-ok';
     } else {
-      syncLabel = '云端重连中…';
+      syncLabel = '服务器重连中…';
       syncDotClass = 'offline';
       syncPillVariant = 'cloud-err';
     }
-    syncTooltip = '已连接云端数据库：全员实时同步并持久保存，点击查看或修改云端配置';
+    syncTooltip = '数据直接保存在你的服务器并实时同步给所有在线设备，点击查看服务器同步状态';
   } else if (connection.mode === 'github') {
     if (
       saving ||
@@ -372,6 +377,21 @@ export function TopHeader({
             <div className="dropdown-menu" role="menu">
               <button
                 type="button"
+                id="open-release-notes-menu-btn"
+                className="dropdown-item"
+                role="menuitem"
+                onClick={() => {
+                  setOpenMenu(null);
+                  onOpenReleaseNotes();
+                }}
+              >
+                <span className="dropdown-item-left">
+                  <Sparkles size={14} />
+                  <span>更新说明（{latestReleaseVersion}）</span>
+                </span>
+              </button>
+              <button
+                type="button"
                 className="dropdown-item"
                 role="menuitem"
                 onClick={() => {
@@ -381,7 +401,7 @@ export function TopHeader({
               >
                 <span className="dropdown-item-left">
                   <Cloud size={14} />
-                  <span>云端自动保存设置</span>
+                  <span>服务器同步状态</span>
                 </span>
               </button>
               <div className="dropdown-divider" />

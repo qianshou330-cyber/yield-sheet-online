@@ -4,6 +4,7 @@ import { computeMonthTierSheet } from '../shared/formula.ts';
 import {
   applyAddMonth,
   applyAddRow,
+  applyDeleteMonth,
   applyMarketRowPatch,
   applyUpdateMonth,
   inferNextDateLabel,
@@ -141,5 +142,24 @@ describe('Multi-month calendar, date progression, and isolation', () => {
     expect(migrated.months?.map((m) => m.id)).toEqual(['2026-11', '2026-12']);
     expect(migrated.months?.[0].marketRows[28].weekendFinanceRate).toBe(0.35);
     expect(migrated.months?.[1].marketRows).toHaveLength(31);
+  });
+
+  it('clears dangling carryoverFromMonthId when deleting a source month', () => {
+    const wb = createSeedWorkbook();
+    applyAddMonth(wb, { year: 2027, month: 1, startMode: 'fresh', includeLeverage: false });
+    applyAddMonth(wb, {
+      year: 2027,
+      month: 2,
+      startMode: 'carryover',
+      carryoverFromMonthId: '2027-01',
+    });
+
+    applyDeleteMonth(wb, '2027-01');
+    const feb = resolveMonthSheet(wb, '2027-02');
+    expect(feb.startMode).toBe('fresh');
+    expect(feb.carryoverFromMonthId).toBeUndefined();
+
+    const febSheet = computeMonthTierSheet(wb, '2027-02', 'plan-12000', 'regular');
+    expect(febSheet.summary.basePrincipal).toBe(12000);
   });
 });

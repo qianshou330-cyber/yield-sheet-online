@@ -6,7 +6,12 @@ import type {
   NumberFormatMode,
   TableAlignMode,
 } from '../../../shared/types.ts';
-import { formatMoney, formatRate, formatSignedMoney } from '../../utils/format.ts';
+import {
+  formatMoney,
+  formatRate,
+  formatSignedMoney,
+  formatSignedRate,
+} from '../../utils/format.ts';
 
 interface DesktopReportTableProps {
   sheet: ComputedTierSheet;
@@ -266,7 +271,7 @@ export function DesktopReportTable({
                 <div className="cell-inner cell-center tabular-nums" style={{ color: '#475569' }}>
                   已统计 {analytics.filledRows.length} 天（交易日 {analytics.tradingDays} 天 · 周末理财 {analytics.weekendDays} 天）· 共执行 {analytics.totalOrders} 笔 · 最高单日{' '}
                   {analytics.peakDay
-                    ? `${analytics.peakDay.dateLabel} (+${formatMoney(analytics.peakDay.profit, numberFormat)})`
+                    ? `${analytics.peakDay.dateLabel} (${formatSignedMoney(analytics.peakDay.profit, numberFormat)})`
                     : '—'}
                 </div>
               </td>
@@ -282,7 +287,7 @@ export function DesktopReportTable({
               </td>
               <td>
                 <div className="cell-inner cell-left tabular-nums" style={{ color: '#9a6d0e', fontWeight: 650 }}>
-                  本金收益率 +{sheet.summary.totalReturnRate.toFixed(2)}%
+                  本金收益率 {formatSignedRate(sheet.summary.totalReturnRate)}
                 </div>
               </td>
             </tr>

@@ -191,6 +191,7 @@ export interface HealthResponse {
   onlineCount: number;
   realtime?: RealtimeTransport;
   storage?: string;
+  appVersion?: string;
 }
 
 export interface WorkbookSnapshotResponse {

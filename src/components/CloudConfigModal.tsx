@@ -16,6 +16,7 @@ import {
   flushGitHubSyncNow,
   getBuildApiBase,
   getSavedCustomApiBase,
+  isSelfHostedServerOrigin,
   normalizeApiBase,
   probeBackendHealth,
   resetStorageDetection,
@@ -27,6 +28,7 @@ import {
   saveGitHubConfig,
   testGitHubConnection,
 } from '../api/githubSync.ts';
+import { copyTextToClipboard } from '../utils/clipboard.ts';
 
 interface CloudConfigModalProps {
   connection: StorageConnectionInfo;
@@ -43,8 +45,9 @@ export function CloudConfigModal({
   onConnected,
   onNotify,
 }: CloudConfigModalProps) {
+  const selfHosted = isSelfHostedServerOrigin();
   const [activeTab, setActiveTab] = useState<SyncTab>(
-    connection.mode === 'server' ? 'server' : 'github',
+    connection.mode === 'server' || selfHosted ? 'server' : 'github',
   );
 
   // GitHub direct sync form state
@@ -161,15 +164,15 @@ export function CloudConfigModal({
     const result = await probeBackendHealth(normalized);
     setServerTesting(false);
     if (result.ok && result.info) {
-      const proto = result.info.realtime === 'ws' ? 'WebSocket 实时同步' : 'SSE 实时同步';
+      const proto = result.info.realtime === 'ws' ? '实时双向同步' : '实时同步';
       setServerProbeMsg({
         ok: true,
-        text: `连接成功！当前云端版本 v${result.info.version}（${proto}，${result.info.storage || 'SQLite'}）`,
+        text: `服务器连接正常！当前数据版本 v${result.info.version}（${proto}）`,
       });
     } else {
       setServerProbeMsg({
         ok: false,
-        text: `连接失败：${result.error || '无法访问 /api/health'}`,
+        text: `连接失败：${result.error || '无法连接服务器'}`,
       });
     }
   };
@@ -202,16 +205,19 @@ export function CloudConfigModal({
 
   const handleCopyDirectLink = async () => {
     const normalized = normalizeApiBase(urlInput) || connection.apiBase;
-    if (!normalized) {
-      onNotify('请先输入已部署的云端后端地址');
+    let shareUrl = `${window.location.origin}${window.location.pathname}`;
+    if (normalized && normalized !== window.location.origin) {
+      shareUrl += `?api=${encodeURIComponent(normalized)}`;
+    } else if (!normalized && !selfHosted) {
+      onNotify('请先输入已部署的服务器地址');
       return;
     }
-    const shareUrl = `${window.location.origin}${window.location.pathname}?api=${encodeURIComponent(normalized)}`;
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      onNotify('已复制带云端地址的直连链接，任何人打开即自动连上同一云端数据库');
-    } catch {
-      onNotify('复制失败，请手动复制地址');
+
+    const copied = await copyTextToClipboard(shareUrl);
+    if (copied) {
+      onNotify('已复制实时协作链接，发给任何人打开即可自动同步最新数据');
+    } else {
+      onNotify('复制失败，请直接复制浏览器地址栏链接');
     }
   };
 
@@ -234,7 +240,7 @@ export function CloudConfigModal({
             ) : (
               <CloudOff size={17} color="#d97706" />
             )}
-            <span>云端自动保存与同步设置</span>
+            <span>{selfHosted ? '自有服务器实时同步状态' : '云端自动保存与同步设置'}</span>
           </h2>
           <button
             type="button"
@@ -246,30 +252,32 @@ export function CloudConfigModal({
           </button>
         </div>
 
-        <div className="cloud-mode-tabs" role="tablist" aria-label="云端同步方式">
-          <button
-            type="button"
-            role="tab"
-            id="cloud-tab-github"
-            aria-selected={activeTab === 'github'}
-            className={`cloud-mode-tab ${activeTab === 'github' ? 'active' : ''}`}
-            onClick={() => setActiveTab('github')}
-          >
-            <GitBranch size={14} />
-            <span>GitHub 仓库直连（零服务器·推荐）</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            id="cloud-tab-server"
-            aria-selected={activeTab === 'server'}
-            className={`cloud-mode-tab ${activeTab === 'server' ? 'active' : ''}`}
-            onClick={() => setActiveTab('server')}
-          >
-            <Cloud size={14} />
-            <span>独立后端（Cloudflare / Docker）</span>
-          </button>
-        </div>
+        {!selfHosted && (
+          <div className="cloud-mode-tabs" role="tablist" aria-label="云端同步方式">
+            <button
+              type="button"
+              role="tab"
+              id="cloud-tab-server"
+              aria-selected={activeTab === 'server'}
+              className={`cloud-mode-tab ${activeTab === 'server' ? 'active' : ''}`}
+              onClick={() => setActiveTab('server')}
+            >
+              <Cloud size={14} />
+              <span>自有服务器实时同步</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="cloud-tab-github"
+              aria-selected={activeTab === 'github'}
+              className={`cloud-mode-tab ${activeTab === 'github' ? 'active' : ''}`}
+              onClick={() => setActiveTab('github')}
+            >
+              <GitBranch size={14} />
+              <span>GitHub 仓库直连</span>
+            </button>
+          </div>
+        )}
 
         {activeTab === 'github' ? (
           <form onSubmit={(e) => void handleSaveGitHub(e, false)}>
@@ -457,11 +465,9 @@ export function CloudConfigModal({
                   <>
                     <CheckCircle2 size={16} />
                     <div>
-                      <strong>已连接独立云端后端 · 全员免 Token 实时同步</strong>
+                      <strong>已直连你的服务器 · 全员实时同步保存</strong>
                       <p>
-                        后端地址：{connection.apiBase || window.location.origin}（
-                        {connection.realtime === 'ws' ? 'WebSocket 实时同步' : 'SSE 实时同步'} ·{' '}
-                        {connection.storageLabel}）
+                        当前地址：{connection.apiBase || window.location.origin}。不同电脑、不同浏览器和手机打开同一网址即可实时同步最新数据，无需填任何密码或密钥。
                       </p>
                     </div>
                   </>
@@ -469,45 +475,61 @@ export function CloudConfigModal({
                   <>
                     <Cloud size={16} />
                     <div>
-                      <strong>可选：接入独立全栈后端（Cloudflare Workers / Zeabur / 自有服务器）</strong>
+                      <strong>连接自有服务器实时同步</strong>
                       <p>
-                        如果你希望同事打开链接也无需填任何 Token 即可多人实时协同编辑，可部署仓库自带的 Cloudflare Worker 或 Docker 后端并在此填入地址。
+                        填入你的服务器地址后，所有人打开链接即可实时同步同一份数据并持久保存。
                       </p>
                     </div>
                   </>
                 )}
               </div>
 
-              <div className="form-field">
-                <label htmlFor="cloud-api-url-input">云端后端服务地址</label>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <input
-                    id="cloud-api-url-input"
-                    className="form-input"
-                    value={urlInput}
-                    placeholder="例如：https://yield-sheet-online.your-name.workers.dev"
-                    onChange={(e) => {
-                      setUrlInput(e.target.value);
-                      setServerProbeMsg(null);
-                    }}
-                  />
+              {(!selfHosted || Boolean(urlInput.trim())) && (
+                <div className="form-field">
+                  <label htmlFor="cloud-api-url-input">服务器地址（留空默认使用当前网址服务器）</label>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <input
+                      id="cloud-api-url-input"
+                      className="form-input"
+                      value={urlInput}
+                      placeholder={window.location.origin}
+                      onChange={(e) => {
+                        setUrlInput(e.target.value);
+                        setServerProbeMsg(null);
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="btn-outline"
+                      disabled={serverTesting}
+                      onClick={() => void handleTestServer()}
+                      style={{ whiteSpace: 'nowrap' }}
+                    >
+                      <RefreshCw size={13} className={serverTesting ? 'spin-icon' : ''} />
+                      <span>{serverTesting ? '检测中…' : '测试连通'}</span>
+                    </button>
+                  </div>
+                  {buildBase && (
+                    <div className="form-sub-note">
+                      默认服务器地址：<code>{buildBase}</code>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {selfHosted && !urlInput.trim() && (
+                <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
                   <button
                     type="button"
                     className="btn-outline"
                     disabled={serverTesting}
                     onClick={() => void handleTestServer()}
-                    style={{ whiteSpace: 'nowrap' }}
                   >
                     <RefreshCw size={13} className={serverTesting ? 'spin-icon' : ''} />
-                    <span>{serverTesting ? '检测中…' : '测试连通'}</span>
+                    <span>{serverTesting ? '检测中…' : '立即检测服务器连通状态'}</span>
                   </button>
                 </div>
-                {buildBase && (
-                  <div className="form-sub-note">
-                    构建期默认云端地址：<code>{buildBase}</code>
-                  </div>
-                )}
-              </div>
+              )}
 
               {serverProbeMsg && (
                 <div
@@ -526,15 +548,17 @@ export function CloudConfigModal({
                 onClick={() => void handleCopyDirectLink()}
               >
                 <Copy size={13} />
-                <span>复制直连链接</span>
+                <span>复制协作链接</span>
               </button>
               <div style={{ display: 'flex', gap: 8 }}>
                 <button type="button" className="btn-outline" onClick={onClose}>
-                  取消
+                  关闭
                 </button>
-                <button type="submit" className="btn-primary" disabled={serverTesting}>
-                  保存并连接
-                </button>
+                {(!selfHosted || Boolean(urlInput.trim())) && (
+                  <button type="submit" className="btn-primary" disabled={serverTesting}>
+                    保存并连接
+                  </button>
+                )}
               </div>
             </div>
           </form>

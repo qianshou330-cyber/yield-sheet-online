@@ -1,4 +1,4 @@
-import { resolveMonthSheet } from './seedData.ts';
+import { getWorkbookMonths, resolveMonthSheet } from './seedData.ts';
 import {
   TIER_METAS,
   type ComputedRowResult,
@@ -53,11 +53,12 @@ function computeTierSheetInternal(
   const roundingMode = workbook.roundingMode;
 
   let openingPrincipal = exactCent(plan.basePrincipal);
-  if (
+  const hasCarryoverSource =
     month.startMode === 'carryover' &&
-    month.carryoverFromMonthId &&
-    !visitedMonths.has(month.carryoverFromMonthId)
-  ) {
+    Boolean(month.carryoverFromMonthId) &&
+    !visitedMonths.has(month.carryoverFromMonthId!) &&
+    getWorkbookMonths(workbook).some((m) => m.id === month.carryoverFromMonthId);
+  if (hasCarryoverSource && month.carryoverFromMonthId) {
     visitedMonths.add(month.id);
     const prevSheet = computeTierSheetInternal(
       workbook,

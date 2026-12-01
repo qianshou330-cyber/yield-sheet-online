@@ -1,11 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CURRENT_APP_VERSION, LATEST_RELEASE_NOTE, RELEASE_NOTES } from '../shared/releaseNotes.ts';
 import {
+  detectConnection,
   probeBackendHealthWithRetry,
+  resetStorageDetection,
   resolveSameOriginApiUrl,
 } from '../src/api/client.ts';
+import { formatSignedRate, parseRateInput } from '../src/utils/format.ts';
 
-describe('Client same-origin sync hardening', () => {
+describe('Client same-origin sync, formatting & release notes', () => {
   afterEach(() => {
+    resetStorageDetection();
     vi.unstubAllGlobals();
   });
 
@@ -28,6 +33,7 @@ describe('Client same-origin sync hardening', () => {
             onlineCount: 2,
             realtime: 'sse',
             storage: 'node-sqlite',
+            appVersion: CURRENT_APP_VERSION,
           }),
           {
             status: 200,
@@ -41,6 +47,48 @@ describe('Client same-origin sync hardening', () => {
     expect(res.ok).toBe(true);
     expect(res.info?.version).toBe(7);
     expect(res.info?.storage).toBe('node-sqlite');
+    expect(res.info?.appVersion).toBe(CURRENT_APP_VERSION);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('never silently falls back to GitHub or localStorage on self-hosted server origin', async () => {
+    vi.stubGlobal('window', {
+      location: {
+        href: 'http://177.201.235.194:8088/',
+        hostname: '177.201.235.194',
+        pathname: '/',
+        origin: 'http://177.201.235.194:8088',
+        protocol: 'http:',
+        host: '177.201.235.194:8088',
+      },
+      history: { replaceState: vi.fn() },
+    });
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('network down')));
+
+    await expect(detectConnection()).rejects.toThrow(/暂时无法连接到服务器/);
+  });
+
+  it('rejects loss-comp text without a number and formats signed rates without +-', () => {
+    expect(parseRateInput('亏损补', false).valid).toBe(false);
+    expect(parseRateInput('补%', false).valid).toBe(false);
+    expect(parseRateInput('亏损补0.5%', false)).toEqual({
+      rate: 0.5,
+      isLossComp: true,
+      valid: true,
+    });
+    expect(formatSignedRate(12.34)).toBe('+12.34%');
+    expect(formatSignedRate(-0.5)).toBe('-0.50%');
+    expect(formatSignedRate(0)).toBe('0.00%');
+  });
+
+  it('keeps release notes aligned with CURRENT_APP_VERSION', () => {
+    expect(RELEASE_NOTES.length).toBeGreaterThanOrEqual(1);
+    expect(LATEST_RELEASE_NOTE.appVersion).toBe(CURRENT_APP_VERSION);
+    expect(LATEST_RELEASE_NOTE.title.trim().length).toBeGreaterThan(0);
+    expect(
+      LATEST_RELEASE_NOTE.added.length +
+        LATEST_RELEASE_NOTE.improved.length +
+        LATEST_RELEASE_NOTE.fixed.length,
+    ).toBeGreaterThan(0);
   });
 });

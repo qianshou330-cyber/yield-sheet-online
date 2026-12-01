@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Sparkles } from 'lucide-react';
 import { computeMonthTierSheet } from '../shared/formula.ts';
+import { CURRENT_APP_VERSION, LATEST_RELEASE_NOTE } from '../shared/releaseNotes.ts';
 import { getWorkbookMonths, normalizeWorkbook, resolveMonthSheet } from '../shared/seedData.ts';
 import {
   TIER_ORDER,
@@ -33,14 +35,38 @@ import { AddPlanModal } from './components/AddPlanModal.tsx';
 import { CloudConfigModal } from './components/CloudConfigModal.tsx';
 import { ControlStrip } from './components/ControlStrip.tsx';
 import { HistoryDrawer } from './components/HistoryDrawer.tsx';
+import { ReleaseNotesModal } from './components/ReleaseNotesModal.tsx';
 import { ClientReportView } from './components/report/ClientReportView.tsx';
 import { TopHeader } from './components/TopHeader.tsx';
 import { YieldTable } from './components/YieldTable.tsx';
+import { copyTextToClipboard } from './utils/clipboard.ts';
 import { exportSheetToExcel, exportSheetToPng } from './utils/export.ts';
 
 const ALIGN_PREF_KEY = 'yield_sheet_table_align_v1';
 const ACTIVE_MONTH_PREF_KEY = 'yield_sheet_active_month_v1';
 const HIDE_BLANK_EXPORT_PREF_KEY = 'yield_sheet_hide_blank_export_v1';
+const SEEN_RELEASE_KEY = 'yield_sheet_seen_app_version_v1';
+
+interface UndoStackItem {
+  snapshot: WorkbookState;
+  baseVersion: number;
+}
+
+function readSeenReleaseVersion(): string {
+  try {
+    return localStorage.getItem(SEEN_RELEASE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+function markReleaseSeen(appVersion: string): void {
+  try {
+    localStorage.setItem(SEEN_RELEASE_KEY, appVersion);
+  } catch {
+    // ignore storage restrictions
+  }
+}
 
 function readInitialAlign(): TableAlignMode {
   try {
@@ -102,9 +128,11 @@ export function App() {
   const [addPlanOpen, setAddPlanOpen] = useState(false);
   const [addMonthOpen, setAddMonthOpen] = useState(false);
   const [cloudModalOpen, setCloudModalOpen] = useState(false);
+  const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
+  const [serverNewVersion, setServerNewVersion] = useState<string | null>(null);
   const [exportingPng, setExportingPng] = useState(false);
 
-  const [undoStack, setUndoStack] = useState<WorkbookState[]>([]);
+  const [undoStack, setUndoStack] = useState<UndoStackItem[]>([]);
   const [toast, setToast] = useState<string | null>(null);
   const [flashRow, setFlashRow] = useState<{
     rowId: string;
@@ -118,6 +146,9 @@ export function App() {
   const savingRef = useRef(false);
   const connectionModeRef = useRef(connection.mode);
   const readonlyWarnedRef = useRef(false);
+  const refreshInFlightRef = useRef(false);
+  const lastRefreshAtRef = useRef(0);
+  const releaseCheckedRef = useRef(false);
 
   useEffect(() => {
     versionRef.current = version;
@@ -156,14 +187,13 @@ export function App() {
     }
   }, []);
 
-  const applyServerSnapshot = useCallback((snap: WorkbookSnapshotResponse) => {
-    const normalized = normalizeWorkbook(snap.workbook);
-    const months = getWorkbookMonths(normalized);
-    setWorkbook(normalized);
-    setVersion(snap.version);
-    setUpdatedAt(snap.updatedAt);
-    setOnlineCount(snap.onlineCount);
+  const handleCloseReleaseNotes = useCallback(() => {
+    markReleaseSeen(CURRENT_APP_VERSION);
+    setReleaseNotesOpen(false);
+  }, []);
 
+  const reconcileActiveSelection = useCallback((normalized: WorkbookState) => {
+    const months = getWorkbookMonths(normalized);
     setActiveMonthId((prevMonthId) => {
       const resolvedMonth =
         prevMonthId && months.some((m) => m.id === prevMonthId)
@@ -171,6 +201,13 @@ export function App() {
           : normalized.defaultMonthId && months.some((m) => m.id === normalized.defaultMonthId)
             ? normalized.defaultMonthId
             : months[0].id;
+      if (resolvedMonth !== prevMonthId) {
+        try {
+          localStorage.setItem(ACTIVE_MONTH_PREF_KEY, resolvedMonth);
+        } catch {
+          // ignore
+        }
+      }
       setActivePlanId((prevPlanId) => {
         const m = resolveMonthSheet(normalized, resolvedMonth);
         return m.plans.some((p) => p.id === prevPlanId)
@@ -181,13 +218,41 @@ export function App() {
     });
   }, []);
 
+  const applyServerSnapshot = useCallback(
+    (snap: WorkbookSnapshotResponse) => {
+      const normalized = normalizeWorkbook(snap.workbook);
+      setWorkbook(normalized);
+      setVersion(snap.version);
+      setUpdatedAt(snap.updatedAt);
+      setOnlineCount(snap.onlineCount);
+      reconcileActiveSelection(normalized);
+    },
+    [reconcileActiveSelection],
+  );
+
+  // Auto-open plain-language What's New modal once per release version after workbook loads
+  useEffect(() => {
+    if (!workbook || releaseCheckedRef.current) return;
+    releaseCheckedRef.current = true;
+    if (readSeenReleaseVersion() !== CURRENT_APP_VERSION) {
+      const timer = window.setTimeout(() => {
+        setReleaseNotesOpen(true);
+      }, 350);
+      return () => window.clearTimeout(timer);
+    }
+  }, [workbook]);
+
   // Load workbook & subscribe to live updates (re-runs whenever user updates cloud backend/GitHub settings)
   useEffect(() => {
     let active = true;
     setLoadError(null);
 
-    const refreshFromCloudIfStale = async () => {
-      if (hasPendingGitHubSync() || savingRef.current) return;
+    const refreshFromCloudIfStale = async (force = false) => {
+      if (hasPendingGitHubSync() || savingRef.current || refreshInFlightRef.current) return;
+      const now = Date.now();
+      if (!force && now - lastRefreshAtRef.current < 800) return;
+      refreshInFlightRef.current = true;
+      lastRefreshAtRef.current = now;
       try {
         const snap = await api.getWorkbook();
         if (!active) return;
@@ -197,6 +262,8 @@ export function App() {
         }
       } catch {
         // ignore transient refresh failure
+      } finally {
+        refreshInFlightRef.current = false;
       }
     };
 
@@ -239,15 +306,20 @@ export function App() {
         if (active) setOnlineCount(evt.onlineCount);
       },
       onReconnect: () => {
-        if (active) void refreshFromCloudIfStale();
+        if (active) void refreshFromCloudIfStale(true);
       },
       getCurrentVersion: () => versionRef.current,
+      onNewAppVersion: (nextAppVersion) => {
+        if (active) setServerNewVersion(nextAppVersion);
+      },
       onUpdate: (evt) => {
         if (!active) return;
+        if (evt.version < versionRef.current) return;
         const normalized = normalizeWorkbook(evt.workbook);
         setWorkbook(normalized);
         setVersion(evt.version);
         setUpdatedAt(evt.updatedAt);
+        reconcileActiveSelection(normalized);
 
         if (evt.clientId !== CLIENT_ID) {
           if (evt.changedRowId) {
@@ -280,7 +352,7 @@ export function App() {
         setConnectionEpoch((n) => n + 1);
         return;
       }
-      void refreshFromCloudIfStale();
+      void refreshFromCloudIfStale(true);
     };
 
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
@@ -313,10 +385,13 @@ export function App() {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('beforeunload', handleBeforeUnload);
     };
-  }, [applyServerSnapshot, showToast, connectionEpoch]);
+  }, [applyServerSnapshot, reconcileActiveSelection, showToast, connectionEpoch]);
 
-  const pushUndo = useCallback((prev: WorkbookState) => {
-    setUndoStack((stack) => [...stack.slice(-19), structuredClone(prev)]);
+  const pushUndo = useCallback((prev: WorkbookState, baseVersion: number) => {
+    setUndoStack((stack) => [
+      ...stack.slice(-19),
+      { snapshot: structuredClone(prev), baseVersion },
+    ]);
   }, []);
 
   const runMutation = useCallback(
@@ -325,12 +400,13 @@ export function App() {
       flashRowId?: string,
       recordUndo = true,
     ): Promise<T | null> => {
-      if (workbook && recordUndo) {
-        pushUndo(workbook);
-      }
+      const prevWb = workbook && recordUndo ? structuredClone(workbook) : null;
       setSaving(true);
       try {
         const res = await requestFn();
+        if (prevWb && recordUndo) {
+          pushUndo(prevWb, res.version);
+        }
         applyServerSnapshot(res);
         setConnection((prev) => ({
           ...prev,
@@ -513,10 +589,14 @@ export function App() {
         const hash = await encodeShareHash(workbook);
         shareUrl += hash;
       }
-      await navigator.clipboard.writeText(shareUrl);
+      const copied = await copyTextToClipboard(shareUrl);
+      if (!copied) {
+        showToast('浏览器未授权剪贴板，请直接复制地址栏链接');
+        return;
+      }
       showToast(
         connection.mode === 'server'
-          ? '云端协作链接已复制，发给任何人打开即可实时查看和共同编辑'
+          ? '实时协作链接已复制，发给任何人打开即可自动同步和共同编辑'
           : connection.mode === 'github' && !connection.hasUnsyncedLocalEdits
             ? '链接已复制，任何人打开都会自动拉取 GitHub 云端最新数据'
             : '已复制带完整数据的分享链接，对方打开即可导入同步',
@@ -646,15 +726,37 @@ export function App() {
 
   const handleUndo = useCallback(async () => {
     if (undoStack.length === 0) return;
-    const prevSnapshot = undoStack[undoStack.length - 1];
+    const target = undoStack[undoStack.length - 1];
+    if (versionRef.current > target.baseVersion) {
+      const proceed = window.confirm(
+        `检测到其他设备在你上次修改后又更新了数据（当前 v${versionRef.current}，你撤销前为 v${target.baseVersion}）。继续撤销将会覆盖对方刚录好的改动（建议改用右上角「历史」精准恢复），确定仍要撤销吗？`,
+      );
+      if (!proceed) return;
+    }
     setUndoStack((s) => s.slice(0, -1));
-    await runMutation(
-      () => api.putSnapshot(prevSnapshot, '撤销上一步操作'),
+    const res = await runMutation(
+      () => api.putSnapshot(target.snapshot, '撤销上一步操作'),
       undefined,
       false,
     );
-    showToast('已撤销上一步操作');
+    if (res) {
+      showToast('已撤销上一步操作');
+    }
   }, [undoStack, runMutation, showToast]);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        if (undoStack.length === 0) return;
+        e.preventDefault();
+        void handleUndo();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [handleUndo, undoStack.length]);
 
   const handleChangeRoundingMode = useCallback(
     (mode: RoundingMode) => {
@@ -789,9 +891,16 @@ export function App() {
   if (loadError) {
     return (
       <div className="loading-screen">
-        <p style={{ color: '#b91c1c', fontWeight: 600 }}>加载失败：{loadError}</p>
-        <button type="button" className="btn-primary" onClick={() => window.location.reload()}>
-          重新加载
+        <p style={{ color: '#b91c1c', fontWeight: 600 }}>{loadError}</p>
+        <button
+          type="button"
+          className="btn-primary"
+          onClick={() => {
+            resetStorageDetection();
+            setConnectionEpoch((n) => n + 1);
+          }}
+        >
+          立即重试连接
         </button>
       </div>
     );
@@ -800,7 +909,7 @@ export function App() {
   if (!workbook || !activeMonth || !activePlan || !activeSheet) {
     return (
       <div className="loading-screen">
-        <p>正在加载在线协同收益表…</p>
+        <p>正在连接服务器并加载最新收益表…</p>
       </div>
     );
   }
@@ -840,6 +949,22 @@ export function App() {
   return (
     <main className="app-shell">
       <div className="sheet-card" ref={cardRef}>
+        {serverNewVersion && (
+          <div className="update-available-banner hide-on-export" role="status">
+            <span className="update-available-left">
+              <Sparkles size={15} color="#f6d98c" />
+              <span>系统刚刚发布了新版本，刷新页面即可使用新功能并查看更新说明（所有数据均已安全保留）。</span>
+            </span>
+            <button
+              type="button"
+              className="update-available-btn"
+              onClick={() => window.location.reload()}
+            >
+              立即刷新体验
+            </button>
+          </div>
+        )}
+
         <TopHeader
           title={activeSheet.title}
           onTitleChange={handleTitleChange}
@@ -865,6 +990,8 @@ export function App() {
           onChangeRoundingMode={handleChangeRoundingMode}
           onOpenReportView={() => setViewMode('report')}
           onOpenCloudConfig={() => setCloudModalOpen(true)}
+          onOpenReleaseNotes={() => setReleaseNotesOpen(true)}
+          latestReleaseVersion={LATEST_RELEASE_NOTE.version}
           onCopyShareLink={() => void handleCopyShareLink()}
           onOpenHistory={() => setHistoryOpen(true)}
           onExportPng={handleExportPng}
@@ -945,11 +1072,13 @@ export function App() {
           onClose={() => setCloudModalOpen(false)}
           onConnected={() => {
             setConnectionEpoch((n) => n + 1);
-            showToast('已更新云端同步地址，正在连接并拉取最新数据…');
+            showToast('已更新服务器连接，正在拉取最新数据…');
           }}
           onNotify={showToast}
         />
       )}
+
+      {releaseNotesOpen && <ReleaseNotesModal onClose={handleCloseReleaseNotes} />}
 
       {toast && (
         <div className="toast-banner" role="status" aria-live="polite">
