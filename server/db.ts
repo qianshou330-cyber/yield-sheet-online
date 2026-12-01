@@ -2,6 +2,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { applySnapshotReplace } from '../shared/mutations.ts';
+import {
+  createEmptyReimbursementState,
+  normalizeReimbursementState,
+} from '../shared/reimbursement.ts';
+import type {
+  ReimbursementSnapshotResponse,
+  ReimbursementState,
+} from '../shared/reimbursementTypes.ts';
 import { createSeedWorkbook, normalizeWorkbook } from '../shared/seedData.ts';
 import type { HistoryEntry, WorkbookState } from '../shared/types.ts';
 
@@ -56,6 +64,13 @@ export class WorkbookStore {
         summary TEXT NOT NULL,
         payload_json TEXT NOT NULL,
         created_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS reimbursement_state (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        version INTEGER NOT NULL,
+        payload_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL
       );
     `);
 
@@ -193,6 +208,64 @@ export class WorkbookStore {
     return this.mutate('恢复默认 11 月与 12 月预置数据', (draft) => {
       applySnapshotReplace(draft, seed);
     });
+  }
+
+  getReimbursementSnapshot(): ReimbursementSnapshotResponse {
+    const row = this.db
+      .prepare('SELECT version, payload_json, updated_at FROM reimbursement_state WHERE id = 1')
+      .get() as { version: number; payload_json: string; updated_at: string } | undefined;
+
+    if (!row) {
+      return {
+        version: 0,
+        updatedAt: '',
+        state: createEmptyReimbursementState(),
+      };
+    }
+
+    return {
+      version: row.version,
+      updatedAt: row.updated_at,
+      state: normalizeReimbursementState(
+        JSON.parse(row.payload_json) as Partial<ReimbursementState>,
+      ),
+    };
+  }
+
+  mutateReimbursement(
+    mutator: (current: ReimbursementState) => ReimbursementState,
+  ): ReimbursementSnapshotResponse {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const current = this.getReimbursementSnapshot();
+      const nextState = normalizeReimbursementState(
+        mutator(structuredClone(current.state)),
+      );
+      const nextVersion = current.version + 1;
+      const now = new Date().toISOString();
+      const json = JSON.stringify(nextState);
+
+      this.db
+        .prepare(
+          `INSERT INTO reimbursement_state (id, version, payload_json, updated_at)
+           VALUES (1, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             version = excluded.version,
+             payload_json = excluded.payload_json,
+             updated_at = excluded.updated_at`,
+        )
+        .run(nextVersion, json, now);
+
+      this.db.exec('COMMIT');
+      return {
+        version: nextVersion,
+        updatedAt: now,
+        state: nextState,
+      };
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    }
   }
 
   close(): void {

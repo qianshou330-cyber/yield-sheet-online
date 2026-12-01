@@ -45,6 +45,19 @@ export class SseHub {
     this.sendRaw('workbook_updated', event);
   }
 
+  broadcastReimbursementUpdate(event: {
+    version: number;
+    updatedAt: string;
+    clientId?: string;
+    summary: string;
+  }): void {
+    this.sendRaw('reimbursement_updated', {
+      type: 'reimbursement_updated',
+      ...event,
+      clientId: event.clientId || '',
+    });
+  }
+
   private sendRaw(eventName: string, payload: unknown): void {
     const data = `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
     for (const res of this.clients) {

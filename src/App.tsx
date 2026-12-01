@@ -37,6 +37,7 @@ import { CloudConfigModal } from './components/CloudConfigModal.tsx';
 import { ControlStrip } from './components/ControlStrip.tsx';
 import { HistoryDrawer } from './components/HistoryDrawer.tsx';
 import { YieldMindmapView } from './components/mindmap/YieldMindmapView.tsx';
+import { ReimbursementView } from './components/reimbursement/ReimbursementView.tsx';
 import { ReleaseNotesModal } from './components/ReleaseNotesModal.tsx';
 import { ClientReportView } from './components/report/ClientReportView.tsx';
 import type { AppTheme } from './components/report/ReportDocument.tsx';
@@ -136,7 +137,8 @@ export function App() {
 
   const [theme, setTheme] = useState<AppTheme>(readInitialTheme);
   const [fontPreset, setFontPreset] = useState<FontPreset>(readInitialFontPreset);
-  const [viewMode, setViewMode] = useState<'edit' | 'mindmap' | 'report'>('edit');
+  const [viewMode, setViewMode] = useState<'edit' | 'mindmap' | 'report' | 'reimbursement'>('edit');
+  const [reimbursementSyncNonce, setReimbursementSyncNonce] = useState(0);
   const [activeMonthId, setActiveMonthId] = useState<string>(readInitialActiveMonth);
   const [activePlanId, setActivePlanId] = useState<string>('plan-12000');
   const [activeTierId, setActiveTierId] = useState<TierId>('regular');
@@ -202,7 +204,7 @@ export function App() {
   }, [fontPreset]);
 
   useEffect(() => {
-    if (viewMode === 'report' || viewMode === 'mindmap') {
+    if (viewMode === 'report' || viewMode === 'mindmap' || viewMode === 'reimbursement') {
       window.scrollTo({ top: 0 });
     }
   }, [viewMode]);
@@ -408,6 +410,13 @@ export function App() {
       getCurrentVersion: () => versionRef.current,
       onNewAppVersion: (nextAppVersion) => {
         if (active) setServerNewVersion(nextAppVersion);
+      },
+      onReimbursementUpdate: (evt) => {
+        if (!active) return;
+        setReimbursementSyncNonce((n) => n + 1);
+        if (evt.clientId !== CLIENT_ID && evt.summary) {
+          showToast(`报销统计已同步：${evt.summary}`);
+        }
       },
       onUpdate: (evt) => {
         if (!active) return;
@@ -1079,6 +1088,27 @@ export function App() {
     );
   }
 
+  if (viewMode === 'reimbursement') {
+    return (
+      <>
+        <ReimbursementView
+          connection={connection}
+          theme={theme}
+          onToggleTheme={handleToggleTheme}
+          onSwitchView={setViewMode}
+          onNotify={showToast}
+          remoteSyncNonce={reimbursementSyncNonce}
+        />
+        {toast && (
+          <div className="toast-banner" role="status" aria-live="polite">
+            <span className="toast-dot" />
+            <span>{toast}</span>
+          </div>
+        )}
+      </>
+    );
+  }
+
   if (viewMode === 'report') {
     return (
       <>
@@ -1099,6 +1129,7 @@ export function App() {
           onSelectTier={setActiveTierId}
           onBackToEdit={() => setViewMode('edit')}
           onOpenMindmapView={() => setViewMode('mindmap')}
+          onOpenReimbursementView={() => setViewMode('reimbursement')}
           onNotify={showToast}
         />
         {toast && (
@@ -1171,6 +1202,7 @@ export function App() {
           onChangeRoundingMode={handleChangeRoundingMode}
           onOpenMindmapView={() => setViewMode('mindmap')}
           onOpenReportView={() => setViewMode('report')}
+          onOpenReimbursementView={() => setViewMode('reimbursement')}
           onOpenCloudConfig={() => setCloudModalOpen(true)}
           onOpenReleaseNotes={() => setReleaseNotesOpen(true)}
           latestReleaseVersion={LATEST_RELEASE_NOTE.version}

@@ -1231,6 +1231,12 @@ export function subscribeEvents(handlers: {
   onReconnect?: () => void;
   getCurrentVersion?: () => number;
   onNewAppVersion?: (nextAppVersion: string) => void;
+  onReimbursementUpdate?: (event: {
+    version: number;
+    updatedAt: string;
+    clientId: string;
+    summary: string;
+  }) => void;
 }): () => void {
   let cleanup: (() => void) | null = null;
   let cancelled = false;
@@ -1353,6 +1359,19 @@ export function subscribeEvents(handlers: {
               ...parsed,
               workbook: normalizeWorkbook(parsed.workbook),
             });
+          } catch {
+            // ignore
+          }
+        });
+        es.addEventListener('reimbursement_updated', (evt) => {
+          try {
+            const parsed = JSON.parse((evt as MessageEvent).data) as {
+              version: number;
+              updatedAt: string;
+              clientId: string;
+              summary: string;
+            };
+            handlers.onReimbursementUpdate?.(parsed);
           } catch {
             // ignore
           }

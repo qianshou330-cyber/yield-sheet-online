@@ -11,6 +11,7 @@ import {
   Image as ImageIcon,
   Pencil,
   Presentation,
+  ReceiptText,
   RotateCcw,
   Settings,
   Share2,
@@ -54,6 +55,7 @@ interface TopHeaderProps {
   onChangeRoundingMode: (mode: RoundingMode) => void;
   onOpenMindmapView: () => void;
   onOpenReportView: () => void;
+  onOpenReimbursementView: () => void;
   onOpenCloudConfig: () => void;
   onOpenReleaseNotes: () => void;
   latestReleaseVersion: string;
@@ -116,6 +118,7 @@ export function TopHeader({
   onChangeRoundingMode,
   onOpenMindmapView,
   onOpenReportView,
+  onOpenReimbursementView,
   onOpenCloudConfig,
   onOpenReleaseNotes,
   latestReleaseVersion,
@@ -327,6 +330,16 @@ export function TopHeader({
           >
             <Presentation size={13} />
             <span>客户汇报</span>
+          </button>
+          <button
+            type="button"
+            id="open-reimbursement-view-btn"
+            className="header-view-btn"
+            onClick={onOpenReimbursementView}
+            title="切换至「报销统计」，支持导入 Excel 自动识别上下级关系与报销金额（聚餐报销和餐费自动归为一类）"
+          >
+            <ReceiptText size={13} />
+            <span>报销统计</span>
           </button>
         </div>
 

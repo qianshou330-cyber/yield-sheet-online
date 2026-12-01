@@ -10,6 +10,7 @@ import {
   GitBranch,
   Layers,
   Monitor,
+  ReceiptText,
   SlidersHorizontal,
   Smartphone,
 } from 'lucide-react';
@@ -46,6 +47,7 @@ interface ClientReportViewProps {
   onSelectTier: (tierId: TierId) => void;
   onBackToEdit: () => void;
   onOpenMindmapView: () => void;
+  onOpenReimbursementView: () => void;
   onNotify: (msg: string) => void;
 }
 
@@ -66,6 +68,7 @@ export function ClientReportView({
   onSelectTier,
   onBackToEdit,
   onOpenMindmapView,
+  onOpenReimbursementView,
   onNotify,
 }: ClientReportViewProps) {
   const [layoutMode, setLayoutMode] = useState<ReportLayoutMode>('desktop');
@@ -154,7 +157,7 @@ export function ClientReportView({
             onClick={onBackToEdit}
           >
             <ArrowLeft size={14} />
-            <span>返回表格</span>
+            <span>表格</span>
           </button>
 
           <button
@@ -165,7 +168,18 @@ export function ClientReportView({
             title="切换至全新「✦ 收益脑图」全景交互视图"
           >
             <GitBranch size={14} />
-            <span>✦ 收益脑图</span>
+            <span>脑图</span>
+          </button>
+
+          <button
+            type="button"
+            id="report-open-reimbursement-btn"
+            className="btn-outline"
+            onClick={onOpenReimbursementView}
+            title="切换至「报销统计」，自动统计上下级关系与团队报销金额"
+          >
+            <ReceiptText size={14} />
+            <span>报销</span>
           </button>
 
           <div className="report-layout-switch" role="tablist" aria-label="报告导出形态">

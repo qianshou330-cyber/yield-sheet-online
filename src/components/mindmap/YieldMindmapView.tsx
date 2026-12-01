@@ -9,6 +9,7 @@ import {
   Maximize2,
   Monitor,
   Presentation,
+  ReceiptText,
   Shield,
   Smartphone,
   Sparkles,
@@ -798,7 +799,7 @@ interface YieldMindmapViewProps {
   onSelectMonth: (monthId: string) => void;
   onSelectPlan: (planId: string) => void;
   onSelectTier: (tierId: TierId) => void;
-  onSwitchView: (mode: 'edit' | 'mindmap' | 'report') => void;
+  onSwitchView: (mode: 'edit' | 'mindmap' | 'report' | 'reimbursement') => void;
   onJumpToPeakDay: (tierId: TierId, rowId: string) => void;
   onJumpToNextMonth: (nextMonthId: string | null) => void;
   onNotify: (msg: string) => void;
@@ -914,6 +915,15 @@ export function YieldMindmapView({
             >
               <Presentation size={13} />
               <span>客户汇报</span>
+            </button>
+            <button
+              type="button"
+              id="mm-nav-reimbursement"
+              className="view-seg-btn"
+              onClick={() => onSwitchView('reimbursement')}
+            >
+              <ReceiptText size={13} />
+              <span>报销统计</span>
             </button>
           </div>
         </div>

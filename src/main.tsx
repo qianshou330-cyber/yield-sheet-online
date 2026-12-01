@@ -5,6 +5,7 @@ import './styles/tokens.css';
 import './styles/app.css';
 import './styles/report.css';
 import './styles/mindmap.css';
+import './styles/reimbursement.css';
 import App from './App.tsx';
 import { applyFontPreset, readInitialFontPreset } from './utils/fonts.ts';
 

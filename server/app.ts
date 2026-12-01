@@ -20,6 +20,19 @@ import {
   type UpdateMonthPayload,
 } from '../shared/mutations.ts';
 import { CURRENT_APP_VERSION } from '../shared/releaseNotes.ts';
+import {
+  createEmptyReimbursementState,
+  deleteReimbursementBatch,
+  mergeReimbursementImport,
+  updateEntryCategory,
+  updateMemberAlias,
+} from '../shared/reimbursement.ts';
+import {
+  REIMBURSEMENT_CATEGORIES,
+  type ParsedReimbursementImportPayload,
+  type ReimbursementCategoryId,
+  type ReimbursementImportMode,
+} from '../shared/reimbursementTypes.ts';
 import type {
   RoundingMode,
   RowType,
@@ -67,13 +80,16 @@ function sendJson(res: ServerResponse, statusCode: number, data: unknown, headOn
   res.end(headOnly ? undefined : body);
 }
 
-async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+async function readJsonBody(
+  req: IncomingMessage,
+  maxBytes = 2 * 1024 * 1024,
+): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = [];
   let total = 0;
   for await (const chunk of req) {
     const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     total += buf.length;
-    if (total > 2 * 1024 * 1024) {
+    if (total > maxBytes) {
       throw new Error('Request payload too large');
     }
     chunks.push(buf);
@@ -625,6 +641,147 @@ export function createAppServer(options: AppServerOptions): AppServerHandle {
           onlineCount: sse.getOnlineCount(),
           workbook: reset.workbook,
         });
+        return;
+      }
+
+      // ============================================================
+      // Reimbursement & Hierarchy Analytics APIs (Isolated SQLite Table)
+      // ============================================================
+
+      // GET /api/reimbursements
+      if ((method === 'GET' || isHead) && pathname === '/api/reimbursements') {
+        const snap = store.getReimbursementSnapshot();
+        sendJson(res, 200, snap, isHead);
+        return;
+      }
+
+      // POST /api/reimbursements/import
+      if (method === 'POST' && pathname === '/api/reimbursements/import') {
+        const body = await readJsonBody(req, 10 * 1024 * 1024);
+        const mode: ReimbursementImportMode =
+          body.mode === 'replace' ? 'replace' : 'merge';
+        const rawPayload = body.payload as Partial<ParsedReimbursementImportPayload> | undefined;
+        if (!rawPayload || !Array.isArray(rawPayload.entries)) {
+          sendJson(res, 400, { error: '无效的报销导入数据格式' });
+          return;
+        }
+        const normalizedPayload: ParsedReimbursementImportPayload = {
+          batchLabel: String(rawPayload.batchLabel ?? '').trim() || '导入账单',
+          fileName: String(rawPayload.fileName ?? '').trim() || 'import.xlsx',
+          totalRowsScanned: Number(rawPayload.totalRowsScanned) || rawPayload.entries.length,
+          members:
+            rawPayload.members && typeof rawPayload.members === 'object'
+              ? rawPayload.members
+              : {},
+          entries: rawPayload.entries,
+        };
+
+        let entriesAdded = 0;
+        let duplicatesSkipped = 0;
+        let batchId = '';
+
+        const updated = store.mutateReimbursement((current) => {
+          const merged = mergeReimbursementImport(current, normalizedPayload, mode);
+          entriesAdded = merged.entriesAdded;
+          duplicatesSkipped = merged.duplicatesSkipped;
+          batchId = merged.batchId;
+          return merged.nextState;
+        });
+
+        const summary = `导入报销账单「${normalizedPayload.batchLabel}」（新增 ${entriesAdded} 笔）`;
+        sse.broadcastReimbursementUpdate({
+          version: updated.version,
+          updatedAt: updated.updatedAt,
+          clientId,
+          summary,
+        });
+
+        sendJson(res, 200, {
+          ...updated,
+          entriesAdded,
+          duplicatesSkipped,
+          batchId,
+        });
+        return;
+      }
+
+      // PATCH /api/reimbursements/alias
+      if (method === 'PATCH' && pathname === '/api/reimbursements/alias') {
+        const body = await readJsonBody(req);
+        const username = String(body.username ?? '').trim();
+        const alias = String(body.alias ?? '').trim();
+        if (!username) {
+          sendJson(res, 400, { error: '缺少成员账号 username' });
+          return;
+        }
+        const updated = store.mutateReimbursement((current) =>
+          updateMemberAlias(current, username, alias),
+        );
+        sse.broadcastReimbursementUpdate({
+          version: updated.version,
+          updatedAt: updated.updatedAt,
+          clientId,
+          summary: alias ? `备注成员 ${username} 为「${alias}」` : `清除成员 ${username} 备注名`,
+        });
+        sendJson(res, 200, updated);
+        return;
+      }
+
+      // PATCH /api/reimbursements/entry/:id
+      const entryPatchMatch = pathname.match(/^\/api\/reimbursements\/entry\/([^/]+)$/);
+      if (method === 'PATCH' && entryPatchMatch) {
+        const entryId = decodeURIComponent(entryPatchMatch[1]);
+        const body = await readJsonBody(req);
+        const category = String(body.category ?? '').trim() as ReimbursementCategoryId;
+        if (!category || !(category in REIMBURSEMENT_CATEGORIES)) {
+          sendJson(res, 400, { error: '无效的报销分类' });
+          return;
+        }
+        const updated = store.mutateReimbursement((current) =>
+          updateEntryCategory(current, entryId, category),
+        );
+        sse.broadcastReimbursementUpdate({
+          version: updated.version,
+          updatedAt: updated.updatedAt,
+          clientId,
+          summary: `调整单笔报销分类为「${REIMBURSEMENT_CATEGORIES[category].label}」`,
+        });
+        sendJson(res, 200, updated);
+        return;
+      }
+
+      // DELETE /api/reimbursements/batch/:batchId
+      const batchDelMatch = pathname.match(/^\/api\/reimbursements\/batch\/([^/]+)$/);
+      if (method === 'DELETE' && batchDelMatch) {
+        const batchId = decodeURIComponent(batchDelMatch[1]);
+        const updated = store.mutateReimbursement((current) =>
+          deleteReimbursementBatch(current, batchId),
+        );
+        sse.broadcastReimbursementUpdate({
+          version: updated.version,
+          updatedAt: updated.updatedAt,
+          clientId,
+          summary: '撤销删除一次报销导入批次',
+        });
+        sendJson(res, 200, updated);
+        return;
+      }
+
+      // POST /api/reimbursements/clear
+      if (method === 'POST' && pathname === '/api/reimbursements/clear') {
+        const body = await readJsonBody(req);
+        const keepAliases = body.keepAliases !== false;
+        const updated = store.mutateReimbursement((current) => ({
+          ...createEmptyReimbursementState(),
+          aliases: keepAliases ? { ...current.aliases } : {},
+        }));
+        sse.broadcastReimbursementUpdate({
+          version: updated.version,
+          updatedAt: updated.updatedAt,
+          clientId,
+          summary: '清空报销统计记录',
+        });
+        sendJson(res, 200, updated);
         return;
       }
 
