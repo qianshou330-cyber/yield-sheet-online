@@ -24,12 +24,12 @@ export interface ReimbursementCategoryMeta {
 export const REIMBURSEMENT_CATEGORY_ORDER: ReimbursementCategoryId[] = [
   'meal',
   'studio',
-  'support',
   'supplies',
   'marketing',
-  'redpacket',
   'travel',
   'other',
+  'support',
+  'redpacket',
   'salary',
   'bonus',
   'excluded',
@@ -38,10 +38,8 @@ export const REIMBURSEMENT_CATEGORY_ORDER: ReimbursementCategoryId[] = [
 export const DEFAULT_EXPENSE_CATEGORIES: ReimbursementCategoryId[] = [
   'meal',
   'studio',
-  'support',
   'supplies',
   'marketing',
-  'redpacket',
   'travel',
   'other',
 ];
@@ -67,8 +65,8 @@ export const REIMBURSEMENT_CATEGORIES: Record<
   support: {
     id: 'support',
     label: '个人 / 私人扶持',
-    shortLabel: '扶持',
-    isDefaultExpense: true,
+    shortLabel: '个人扶持',
+    isDefaultExpense: false,
     color: '#7c3aed',
   },
   supplies: {
@@ -89,7 +87,7 @@ export const REIMBURSEMENT_CATEGORIES: Record<
     id: 'redpacket',
     label: '红包 / 福利 / 补贴',
     shortLabel: '红包补贴',
-    isDefaultExpense: true,
+    isDefaultExpense: false,
     color: '#dc2626',
   },
   travel: {
@@ -222,13 +220,27 @@ export interface HierarchyTreeNode {
   selfReversalCount: number;
   selfAmount: number;
   selfMealAmount: number;
+  selfMealCount: number;
+  selfMealReversalCount: number;
+  /** True self meal net amount regardless of whether meal pill is currently checked */
+  selfMealTotalAlways: number;
+  selfMealCountAlways: number;
+  selfMealReversalCountAlways: number;
   teamCount: number;
   teamReversalCount: number;
   teamAmount: number;
   teamMealAmount: number;
+  teamMealCount: number;
+  teamMealReversalCount: number;
+  /** True team meal net amount regardless of whether meal pill is currently checked */
+  teamMealTotalAlways: number;
+  teamMealCountAlways: number;
+  teamMealReversalCountAlways: number;
   selfByCategory: Partial<Record<ReimbursementCategoryId, number>>;
   teamByCategory: Partial<Record<ReimbursementCategoryId, number>>;
   matchesSearch: boolean;
+  /** True only when query directly matches this node's username, alias, or userId */
+  directAccountMatch: boolean;
   children: HierarchyTreeNode[];
 }
 
@@ -253,6 +265,10 @@ export interface ReimbursementAnalytics {
   totalMemberCount: number;
   maxDepth: number;
   topLeader: HierarchyTreeNode | null;
+  /** Focused single account when searching by phone, Chinese alias, or userId */
+  focusedAccount: HierarchyTreeNode | null;
+  /** All person accounts directly matching the search query (sorted by exact match then meal total) */
+  matchedAccounts: HierarchyTreeNode[];
   categorySummaries: Record<ReimbursementCategoryId, CategorySummaryItem>;
   roots: HierarchyTreeNode[];
   visibleRoots: HierarchyTreeNode[];

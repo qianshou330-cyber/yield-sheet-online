@@ -67,7 +67,7 @@ describe('financial formatting edge cases (v2.3 bugfixes)', () => {
 
 describe('release notes integrity', () => {
   it('keeps CURRENT_APP_VERSION synchronized with latest plain-language release note', () => {
-    expect(CURRENT_APP_VERSION).toBe('2.4.0');
+    expect(CURRENT_APP_VERSION).toBe('2.4.1');
     expect(LATEST_RELEASE_NOTE.appVersion).toBe(CURRENT_APP_VERSION);
     expect(RELEASE_NOTES[0]).toBe(LATEST_RELEASE_NOTE);
     expect(LATEST_RELEASE_NOTE.added.length).toBeGreaterThan(0);

@@ -96,6 +96,7 @@ export interface ClassificationResult {
 export function classifyReimbursementRow(
   rawRemark: string,
   rawType: string,
+  options?: { amount?: number; balanceAfter?: number },
 ): ClassificationResult | null {
   const remark = rawRemark.trim();
   const type = rawType.trim().toLowerCase();
@@ -109,6 +110,13 @@ export function classifyReimbursementRow(
     }
     if (/^(讲师)?工资\s*[（(]彩金[）)]$/.test(remark)) {
       return { category: 'salary', isReversal: true };
+    }
+    if (
+      /^(推荐奖励|迈步奖|迈步奖励|上上级奖励|晋级奖励|绩效奖|奖励扣回)\s*[（(]彩金[）)]$/.test(
+        remark,
+      )
+    ) {
+      return { category: 'bonus', isReversal: true };
     }
     return null;
   }
@@ -134,9 +142,21 @@ export function classifyReimbursementRow(
     return null;
   }
 
-  // Business bonuses (must run BEFORE meal/support so "首次聚餐分享奖励" & "扶持晋级奖励" don't misclassify!)
+  // Exclude opening account capital seeded under bare remark "扶持" (e.g. ¥12,000 from ¥0 balance)
   if (
-    /绩效|推荐|上上级|上上加|^上上$|迈步|晋级|晋升|共创奖|分享.*奖励|发布奖励|提现.*奖励|推广奖励|^奖励$/.test(
+    remark === '扶持' &&
+    options?.amount !== undefined &&
+    options.amount >= 10000 &&
+    options.balanceAfter !== undefined &&
+    Number.isFinite(options.balanceAfter) &&
+    Math.abs(options.balanceAfter - options.amount) < 1
+  ) {
+    return null;
+  }
+
+  // Business bonuses (must run BEFORE meal/support so "首次聚餐分享奖励", "扶持奖励", "个人达成奖" don't misclassify!)
+  if (
+    /绩效|推荐|上上级|上上加|^上上$|迈步|晋级|晋升|共创奖|达成奖|扶持奖励|分享.*奖励|发布奖励|提现.*奖励|推广奖励|^奖励$/.test(
       remark,
     )
   ) {
@@ -307,6 +327,18 @@ export function parseReimbursementMatrix(
   const members: Record<string, HierarchyMemberRecord> = {};
   const entries: Omit<ReimbursementEntry, 'batchId'>[] = [];
   const localDedupe = new Set<string>();
+  const unnamedReversalCandidates: Array<{
+    rowOrder: number;
+    txCode: string;
+    userId: string;
+    username: string;
+    parentUsername: string;
+    agentLine: string;
+    rawType: string;
+    rawRemark: string;
+    absAmount: number;
+    balanceAfter: number | null;
+  }> = [];
   let totalRowsScanned = 0;
   let skippedSystemRows = 0;
 
@@ -343,8 +375,32 @@ export function parseReimbursementMatrix(
     }
 
     // Pass 2: classify and extract reimbursement/reversal/salary/bonus records
-    const classified = classifyReimbursementRow(rawRemark, rawType);
+    const classified = classifyReimbursementRow(rawRemark, rawType, {
+      amount,
+      balanceAfter,
+    });
     if (!classified || !username || !Number.isFinite(amount) || amount === 0) {
+      // Stage unnamed / numeric-order-ID `subhand` clawbacks for Pass 2b pairing
+      if (
+        username &&
+        rawType.trim().toLowerCase() === 'subhand' &&
+        Number.isFinite(amount) &&
+        amount < 0 &&
+        (/^[（(]彩金[）)]$/.test(rawRemark) || /^\d{15,}\s*[（(]彩金[）)]$/.test(rawRemark))
+      ) {
+        unnamedReversalCandidates.push({
+          rowOrder: r,
+          txCode,
+          userId,
+          username,
+          parentUsername: parentUsername && parentUsername !== username ? parentUsername : '',
+          agentLine,
+          rawType,
+          rawRemark,
+          absAmount: Math.abs(roundMoney(amount)),
+          balanceAfter: Number.isFinite(balanceAfter) ? roundMoney(balanceAfter) : null,
+        });
+      }
       skippedSystemRows += 1;
       continue;
     }
@@ -378,6 +434,97 @@ export function parseReimbursementMatrix(
       isReversal: classified.isReversal,
       rowOrder: r,
     });
+  }
+
+  // Pass 2b: Pair unnamed / numeric-txCode `subhand` clawbacks (e.g. "2125599841114525696(彩金)" or "(彩金)")
+  // against same-user preceding positive reimbursement/bonus entries verified by balance continuity or tight snowflake time gap.
+  if (unnamedReversalCandidates.length > 0 && entries.length > 0) {
+    const positiveByUser = new Map<string, Omit<ReimbursementEntry, 'batchId'>[]>();
+    for (const entry of entries) {
+      if (entry.isReversal || entry.amount <= 0) continue;
+      let list = positiveByUser.get(entry.username);
+      if (!list) {
+        list = [];
+        positiveByUser.set(entry.username, list);
+      }
+      list.push(entry);
+    }
+
+    const pairedPositiveIds = new Set<string>();
+    const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
+
+    for (const cand of unnamedReversalCandidates) {
+      const pool = positiveByUser.get(cand.username);
+      if (!pool || pool.length === 0) continue;
+
+      const candTxBig = /^\d{15,}$/.test(cand.txCode) ? BigInt(cand.txCode) : null;
+      let bestMatch: Omit<ReimbursementEntry, 'batchId'> | null = null;
+      let bestPriority = 99;
+      let bestGap = Number.POSITIVE_INFINITY;
+
+      for (const pos of pool) {
+        if (pairedPositiveIds.has(pos.id)) continue;
+        if (Math.abs(pos.amount - cand.absAmount) >= 0.01) continue;
+
+        const posTxBig = /^\d{15,}$/.test(pos.txCode) ? BigInt(pos.txCode) : null;
+        let isPreceding = false;
+        let gapMs = Number.POSITIVE_INFINITY;
+        if (candTxBig !== null && posTxBig !== null) {
+          if (candTxBig <= posTxBig) continue;
+          isPreceding = true;
+          gapMs = Number((candTxBig - posTxBig) >> 22n);
+        } else {
+          // Reverse-chronological exports put newer rows at smaller rowOrder
+          if (pos.rowOrder <= cand.rowOrder) continue;
+          isPreceding = true;
+          gapMs = (pos.rowOrder - cand.rowOrder) * 1000;
+        }
+        if (!isPreceding) continue;
+
+        const balanceMatches =
+          pos.balanceAfter !== null &&
+          cand.balanceAfter !== null &&
+          Math.abs(pos.balanceAfter - cand.absAmount - cand.balanceAfter) < 1.0;
+        const withinShortWindow = candTxBig !== null && posTxBig !== null && gapMs <= TWO_HOURS_MS;
+
+        if (!balanceMatches && !withinShortWindow) continue;
+
+        const priority = balanceMatches ? 1 : 2;
+        if (priority < bestPriority || (priority === bestPriority && gapMs < bestGap)) {
+          bestPriority = priority;
+          bestGap = gapMs;
+          bestMatch = pos;
+        }
+      }
+
+      if (!bestMatch) continue;
+      pairedPositiveIds.add(bestMatch.id);
+
+      const signedAmount = -cand.absAmount;
+      const dedupeKey = cand.txCode
+        ? `${cand.txCode}|${cand.username}|${signedAmount.toFixed(2)}|${cand.rawRemark}`
+        : `row|${cand.rowOrder}|${cand.username}|${signedAmount.toFixed(2)}|${cand.rawRemark}`;
+      if (localDedupe.has(dedupeKey)) continue;
+      localDedupe.add(dedupeKey);
+
+      entries.push({
+        id: `reimb-${cand.txCode || cand.rowOrder}-${entries.length}`,
+        dedupeKey,
+        txCode: cand.txCode,
+        userId: cand.userId,
+        username: cand.username,
+        parentUsername: cand.parentUsername,
+        agentLine: cand.agentLine,
+        rawType: cand.rawType,
+        rawRemark: `${cand.rawRemark} [冲销:${bestMatch.rawRemark}]`,
+        category: bestMatch.category,
+        amount: signedAmount,
+        balanceAfter: cand.balanceAfter,
+        isReversal: true,
+        rowOrder: cand.rowOrder,
+      });
+      skippedSystemRows = Math.max(0, skippedSystemRows - 1);
+    }
   }
 
   const defaultLabel =
@@ -594,6 +741,30 @@ export function buildReimbursementAnalytics(
     );
   }
 
+  // Always-on meal aggregation (respects batch & deductReversals even if user temporarily unchecks meal pill)
+  const alwaysSelfMealMap = new Map<string, number>();
+  const alwaysSelfMealCountMap = new Map<string, number>();
+  const alwaysSelfMealRevCountMap = new Map<string, number>();
+  for (const entry of batchEntries) {
+    if (entry.category !== 'meal') continue;
+    if (entry.isReversal && !filters.deductReversals) continue;
+    alwaysSelfMealMap.set(
+      entry.username,
+      roundMoney((alwaysSelfMealMap.get(entry.username) || 0) + entry.amount),
+    );
+    if (entry.isReversal) {
+      alwaysSelfMealRevCountMap.set(
+        entry.username,
+        (alwaysSelfMealRevCountMap.get(entry.username) || 0) + 1,
+      );
+    } else {
+      alwaysSelfMealCountMap.set(
+        entry.username,
+        (alwaysSelfMealCountMap.get(entry.username) || 0) + 1,
+      );
+    }
+  }
+
   // Filter active entries according to enabled categories & reversal toggle
   const activeEntries = batchEntries.filter((entry) => {
     if (!enabledSet.has(entry.category)) return false;
@@ -604,6 +775,8 @@ export function buildReimbursementAnalytics(
   // Aggregate per-user direct stats
   const selfAmountMap = new Map<string, number>();
   const selfMealMap = new Map<string, number>();
+  const selfMealCountMap = new Map<string, number>();
+  const selfMealRevCountMap = new Map<string, number>();
   const selfCountMap = new Map<string, number>();
   const selfRevCountMap = new Map<string, number>();
   const selfByCatMap = new Map<string, Partial<Record<ReimbursementCategoryId, number>>>();
@@ -636,7 +809,18 @@ export function buildReimbursementAnalytics(
 
     if (entry.category === 'meal') {
       mealAmount = roundMoney(mealAmount + entry.amount);
-      if (!entry.isReversal) mealCount += 1;
+      if (entry.isReversal) {
+        selfMealRevCountMap.set(
+          entry.username,
+          (selfMealRevCountMap.get(entry.username) || 0) + 1,
+        );
+      } else {
+        mealCount += 1;
+        selfMealCountMap.set(
+          entry.username,
+          (selfMealCountMap.get(entry.username) || 0) + 1,
+        );
+      }
       selfMealMap.set(
         entry.username,
         roundMoney((selfMealMap.get(entry.username) || 0) + entry.amount),
@@ -681,7 +865,7 @@ export function buildReimbursementAnalytics(
     }
   }
 
-  // Ensure every referenced parent also exists as a node (e.g. virtual roots like "代理01A线" or orphan roots like "13914352322")
+  // Ensure every referenced parent also exists as a node (e.g. virtual roots like "代理01A线" or orphan roots)
   const virtualRoots = new Set<string>();
   const childrenOf = new Map<string, string[]>();
   const allUsernames = new Set<string>(memberInfo.keys());
@@ -746,6 +930,9 @@ export function buildReimbursementAnalytics(
 
     childNodes.sort((a, b) => {
       if (b.teamAmount !== a.teamAmount) return b.teamAmount - a.teamAmount;
+      if (b.teamMealTotalAlways !== a.teamMealTotalAlways) {
+        return b.teamMealTotalAlways - a.teamMealTotalAlways;
+      }
       if (b.descendantCount !== a.descendantCount) {
         return b.descendantCount - a.descendantCount;
       }
@@ -754,12 +941,22 @@ export function buildReimbursementAnalytics(
 
     const selfAmount = selfAmountMap.get(username) || 0;
     const selfMealAmount = selfMealMap.get(username) || 0;
+    const selfMealCount = selfMealCountMap.get(username) || 0;
+    const selfMealReversalCount = selfMealRevCountMap.get(username) || 0;
+    const selfMealTotalAlways = alwaysSelfMealMap.get(username) || 0;
+    const selfMealCountAlways = alwaysSelfMealCountMap.get(username) || 0;
+    const selfMealReversalCountAlways = alwaysSelfMealRevCountMap.get(username) || 0;
     const selfCount = selfCountMap.get(username) || 0;
     const selfReversalCount = selfRevCountMap.get(username) || 0;
     const selfByCategory = { ...(selfByCatMap.get(username) || {}) };
 
     let teamAmount = selfAmount;
     let teamMealAmount = selfMealAmount;
+    let teamMealCount = selfMealCount;
+    let teamMealReversalCount = selfMealReversalCount;
+    let teamMealTotalAlways = selfMealTotalAlways;
+    let teamMealCountAlways = selfMealCountAlways;
+    let teamMealReversalCountAlways = selfMealReversalCountAlways;
     let teamCount = selfCount;
     let teamReversalCount = selfReversalCount;
     let descendantCount = 0;
@@ -770,6 +967,11 @@ export function buildReimbursementAnalytics(
     for (const ch of childNodes) {
       teamAmount = roundMoney(teamAmount + ch.teamAmount);
       teamMealAmount = roundMoney(teamMealAmount + ch.teamMealAmount);
+      teamMealCount += ch.teamMealCount;
+      teamMealReversalCount += ch.teamMealReversalCount;
+      teamMealTotalAlways = roundMoney(teamMealTotalAlways + ch.teamMealTotalAlways);
+      teamMealCountAlways += ch.teamMealCountAlways;
+      teamMealReversalCountAlways += ch.teamMealReversalCountAlways;
       teamCount += ch.teamCount;
       teamReversalCount += ch.teamReversalCount;
       descendantCount += 1 + ch.descendantCount;
@@ -779,11 +981,15 @@ export function buildReimbursementAnalytics(
       }
     }
 
+    const directAccountMatch =
+      !!query &&
+      (username.toLowerCase().includes(query) ||
+        alias.toLowerCase().includes(query) ||
+        (!!rec.userId && rec.userId.toLowerCase().includes(query)));
+
     const directMatch =
       !query ||
-      username.toLowerCase().includes(query) ||
-      alias.toLowerCase().includes(query) ||
-      rec.userId.toLowerCase().includes(query) ||
+      directAccountMatch ||
       rec.agentLine.toLowerCase().includes(query) ||
       matchedUsersByEntry.has(username);
 
@@ -801,13 +1007,24 @@ export function buildReimbursementAnalytics(
       selfReversalCount,
       selfAmount,
       selfMealAmount,
+      selfMealCount,
+      selfMealReversalCount,
+      selfMealTotalAlways,
+      selfMealCountAlways,
+      selfMealReversalCountAlways,
       teamCount,
       teamReversalCount,
       teamAmount,
       teamMealAmount,
+      teamMealCount,
+      teamMealReversalCount,
+      teamMealTotalAlways,
+      teamMealCountAlways,
+      teamMealReversalCountAlways,
       selfByCategory,
       teamByCategory,
       matchesSearch: directMatch,
+      directAccountMatch,
       children: childNodes,
     };
 
@@ -822,10 +1039,14 @@ export function buildReimbursementAnalytics(
       return b.descendantCount - a.descendantCount;
     });
 
-  // Filter tree for display (preserving intermediate uplines connecting matching descendants!)
-  function pruneTree(node: HierarchyTreeNode): HierarchyTreeNode | null {
+  // Filter tree for display (preserving uplines AND full downline subtrees under directly searched accounts!)
+  function pruneTree(
+    node: HierarchyTreeNode,
+    ancestorDirectAccountMatched = false,
+  ): HierarchyTreeNode | null {
+    const nextAncestorMatched = ancestorDirectAccountMatched || node.directAccountMatch;
     const keptChildren = node.children
-      .map(pruneTree)
+      .map((child) => pruneTree(child, nextAncestorMatched))
       .filter((c): c is HierarchyTreeNode => c !== null);
 
     const hasAmount =
@@ -835,12 +1056,13 @@ export function buildReimbursementAnalytics(
       node.teamReversalCount > 0 ||
       node.teamAmount !== 0;
 
-    if (filters.onlyBranchesWithAmount && !hasAmount) {
+    if (filters.onlyBranchesWithAmount && !hasAmount && !node.directAccountMatch) {
       return null;
     }
 
     if (query) {
-      const keep = node.matchesSearch || keptChildren.length > 0;
+      const keep =
+        ancestorDirectAccountMatched || node.matchesSearch || keptChildren.length > 0;
       if (!keep) return null;
     }
 
@@ -851,7 +1073,7 @@ export function buildReimbursementAnalytics(
   }
 
   const visibleRoots = roots
-    .map(pruneTree)
+    .map((r) => pruneTree(r, false))
     .filter((r): r is HierarchyTreeNode => r !== null);
 
   // Leaderboards (exclude non-person virtual agency roots like "代理01A线" from personal/leader rankings)
@@ -875,6 +1097,39 @@ export function buildReimbursementAnalytics(
     (l1Candidates.length > 0 ? l1Candidates : teamRanking).sort(
       (a, b) => b.teamAmount - a.teamAmount,
     )[0] || null;
+
+  // Single-account focused lookup (when searching phone / Chinese alias / userId)
+  const isExactAccountMatch = (n: HierarchyTreeNode): boolean => {
+    if (!query) return false;
+    return (
+      n.username.toLowerCase() === query ||
+      (!!n.alias && n.alias.toLowerCase() === query) ||
+      (!!n.userId && n.userId.toLowerCase() === query)
+    );
+  };
+
+  const matchedAccounts = query
+    ? personNodes
+        .filter((n) => n.directAccountMatch)
+        .sort((a, b) => {
+          const ea = isExactAccountMatch(a) ? 1 : 0;
+          const eb = isExactAccountMatch(b) ? 1 : 0;
+          if (eb !== ea) return eb - ea;
+          if (b.teamMealTotalAlways !== a.teamMealTotalAlways) {
+            return b.teamMealTotalAlways - a.teamMealTotalAlways;
+          }
+          if (b.selfMealTotalAlways !== a.selfMealTotalAlways) {
+            return b.selfMealTotalAlways - a.selfMealTotalAlways;
+          }
+          return b.teamAmount - a.teamAmount;
+        })
+    : [];
+
+  const focusedAccount =
+    matchedAccounts.length > 0 &&
+    (isExactAccountMatch(matchedAccounts[0]) || matchedAccounts.length <= 8)
+      ? matchedAccounts[0]
+      : null;
 
   // Filtered itemized entries (search-scoped & reverse-chronological)
   const filteredEntries = activeEntries
@@ -912,6 +1167,8 @@ export function buildReimbursementAnalytics(
     totalMemberCount,
     maxDepth,
     topLeader,
+    focusedAccount,
+    matchedAccounts,
     categorySummaries,
     roots,
     visibleRoots,

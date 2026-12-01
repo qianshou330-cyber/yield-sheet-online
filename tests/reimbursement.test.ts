@@ -148,6 +148,113 @@ describe('reimbursement classification & 2-pass hierarchy tree engine', () => {
     expect(deleted.entries).toHaveLength(0);
     expect(deleted.aliases['13800000001']).toBe('张总·1队'); // aliases preserved
   });
+
+  it('excludes opening capital 扶持, routes awards to bonus, pairs unnamed/numeric subhand reversals, and focuses single-account meal totals (v2.4.1)', () => {
+    // Default pure reimbursement scope has 5 expense categories + other (no support/redpacket)
+    expect(DEFAULT_EXPENSE_CATEGORIES).toEqual([
+      'meal',
+      'studio',
+      'supplies',
+      'marketing',
+      'travel',
+      'other',
+    ]);
+
+    // Opening capital "扶持" (bal === amount >= 10000) excluded; non-opening "扶持" kept as support
+    expect(
+      classifyReimbursementRow('扶持', 'addhand', { amount: 12000, balanceAfter: 12000 }),
+    ).toBeNull();
+    expect(
+      classifyReimbursementRow('扶持', 'addhand', { amount: 12000, balanceAfter: 25000 }),
+    )?.toEqual({ category: 'support', isReversal: false });
+
+    // Support awards route to bonus, hybrid expense remarks stay in actual expense category
+    expect(classifyReimbursementRow('扶持奖励【私下扶持】', 'addhand')).toEqual({
+      category: 'bonus',
+      isReversal: false,
+    });
+    expect(classifyReimbursementRow('个人达成奖【私人扶持】', 'addhand')).toEqual({
+      category: 'bonus',
+      isReversal: false,
+    });
+    expect(classifyReimbursementRow('聚餐报销【私人扶持】', 'addhand')).toEqual({
+      category: 'meal',
+      isReversal: false,
+    });
+    expect(classifyReimbursementRow('推荐奖励(彩金)', 'subhand')).toEqual({
+      category: 'bonus',
+      isReversal: true,
+    });
+
+    const matrix: unknown[][] = [
+      ['备注', '提现码', '用户ID', '用户名', '类型', '提现金额', '金额', '所属上级', '代理线'],
+      // Unnamed/numeric subhand reversal 42 seconds after overpaid meal (balance continuity exact!)
+      ['2125599841114525696(彩金)', '2125599841135497216', '2003', '13600000003', 'subhand', '\t-665.00', '41540.51', '13600000002', '代理A线'],
+      ['餐费', '2125599667352899584', '2003', '13600000003', 'addhand', '665.00', '42205.51', '13600000002', '代理A线'],
+      ['餐费', '2125598520638574592', '2003', '13600000003', 'addhand', '670.00', '41540.51', '13600000002', '代理A线'],
+      // L2 intermediate member with meal
+      ['聚餐报销', '2125590000000000001', '2002', '13600000002', 'addhand', '330.00', '10330.00', '13600000001', '代理A线'],
+      // L1 leader: opening capital 扶持 12000 (excluded) + personal support +572 reversed by "(彩金)" -572 + meal 500 + studio 1000
+      ['(彩金)', '2126478826404974592', '2001', '13600000001', 'subhand', '\t-572.00', '15343.94', '代理01A线', '代理A线'],
+      ['叶总代充（个人扶持）', '2126341547187376128', '2001', '13600000001', 'addhand', '572.00', '15915.94', '代理01A线', '代理A线'],
+      ['聚餐报销', '2125580000000000001', '2001', '13600000001', 'addhand', '500.00', '15000.00', '代理01A线', '代理A线'],
+      ['工作室费用', '2125570000000000001', '2001', '13600000001', 'addhand', '1000.00', '14500.00', '代理01A线', '代理A线'],
+      ['扶持', '2123690160125251584', '2001', '13600000001', 'addhand', '12000.00', '12000.00', '代理01A线', '代理A线'],
+    ];
+
+    const parsed = parseReimbursementMatrix(matrix, 'v241.xlsx', 'V241批次');
+    const merged = mergeReimbursementImport(
+      createEmptyReimbursementState(),
+      parsed.payload,
+      'replace',
+    );
+    const aliased = updateMemberAlias(merged.nextState, '13600000001', '测试一队');
+
+    // Default 5-cat total: meal (670 + 665 - 665 + 330 + 500 = 1500) + studio (1000) = 2500
+    const base = buildReimbursementAnalytics(aliased, {
+      enabledCategories: [...DEFAULT_EXPENSE_CATEGORIES],
+      deductReversals: true,
+      batchId: 'all',
+      searchQuery: '',
+      onlyBranchesWithAmount: true,
+    });
+    expect(base.totalAmount).toBe(2500);
+    expect(base.mealAmount).toBe(1500);
+    // Support net is 0 because +572 was paired & cancelled by "(彩金)" -572, and 12000 opening capital was excluded!
+    expect(base.categorySummaries.support.netAmount).toBe(0);
+    expect(base.categorySummaries.support.reversalCount).toBe(1);
+
+    // Search L1 leader by alias -> focusedAccount locked, meal totals accurate even if meal pill unchecked, full L1->L2->L3 subtree preserved!
+    const searched = buildReimbursementAnalytics(aliased, {
+      enabledCategories: ['studio'], // meal unchecked!
+      deductReversals: true,
+      batchId: 'all',
+      searchQuery: '测试一队',
+      onlyBranchesWithAmount: false,
+    });
+    expect(searched.focusedAccount?.username).toBe('13600000001');
+    expect(searched.focusedAccount?.selfMealTotalAlways).toBe(500);
+    expect(searched.focusedAccount?.selfMealCountAlways).toBe(1);
+    expect(searched.focusedAccount?.teamMealTotalAlways).toBe(1500);
+    expect(searched.focusedAccount?.teamMealCountAlways).toBe(4);
+    expect(searched.focusedAccount?.teamMealReversalCountAlways).toBe(1);
+
+    // Verify full L3 descendant preserved under L1 in visibleRoots
+    const visibleL1 = searched.visibleRoots[0]?.children[0];
+    expect(visibleL1?.username).toBe('13600000001');
+    expect(visibleL1?.children[0]?.username).toBe('13600000002');
+    expect(visibleL1?.children[0]?.children[0]?.username).toBe('13600000003');
+
+    // Searching a remark keyword ("工作室") must NOT trigger a fake focusedAccount
+    const remarkSearch = buildReimbursementAnalytics(aliased, {
+      enabledCategories: [...DEFAULT_EXPENSE_CATEGORIES],
+      deductReversals: true,
+      batchId: 'all',
+      searchQuery: '工作室',
+      onlyBranchesWithAmount: true,
+    });
+    expect(remarkSearch.focusedAccount).toBeNull();
+  });
 });
 
 describe('server /api/reimbursements SQLite isolation & CRUD', () => {

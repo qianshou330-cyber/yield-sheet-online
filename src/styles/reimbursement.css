@@ -320,6 +320,7 @@
 .reimb-search-wrap:focus-within {
   border-color: #047857;
   background: var(--bg-surface);
+  box-shadow: 0 0 0 3px rgba(4, 120, 87, 0.14);
 }
 
 .reimb-search-input {
@@ -329,6 +330,12 @@
   outline: none;
   font-size: 12.5px;
   color: var(--text-primary);
+}
+
+.reimb-search-input:focus,
+.reimb-search-input:focus-visible {
+  outline: none;
+  box-shadow: none;
 }
 
 .reimb-search-clear {
@@ -1494,6 +1501,293 @@
 :root[data-theme="obsidian"] .reimb-drawer-tabs button.active {
   background: #f6f5f1;
   color: #141517;
+}
+
+/* ============================================================
+   v2.4.1 Focused Single-Account Banner, Meal Priority & Alias Editor
+   ============================================================ */
+.reimb-focus-banner {
+  background: linear-gradient(135deg, #fffbeb 0%, #ffffff 55%, #f0fdf4 100%);
+  border: 1.5px solid #f59e0b;
+  border-radius: 14px;
+  padding: 11px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: 0 6px 20px -12px rgba(217, 119, 6, 0.35);
+}
+
+.reimb-focus-banner > .reimb-focus-main,
+.reimb-focus-banner > .reimb-focus-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+@media (min-width: 960px) {
+  .reimb-focus-banner {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+.reimb-focus-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #d97706;
+  color: #ffffff;
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+}
+
+.reimb-focus-identity {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.reimb-focus-identity strong {
+  font-size: 15px;
+  color: #0f172a;
+}
+
+.reimb-focus-chain {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  padding-left: 6px;
+  border-left: 1px solid rgba(15, 23, 42, 0.14);
+  flex-wrap: wrap;
+}
+
+.reimb-focus-chain .is-current {
+  color: #0f172a;
+  font-weight: 700;
+}
+
+.reimb-focus-actions {
+  margin-left: auto;
+}
+
+.reimb-focus-action-btn {
+  border: 1px solid var(--border-default);
+  background: #ffffff;
+  color: #0f172a;
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: all 140ms ease;
+}
+
+.reimb-focus-action-btn:hover {
+  border-color: var(--border-strong);
+  background: #f8fafc;
+}
+
+.reimb-focus-action-btn.is-meal {
+  background: #d97706;
+  border-color: #d97706;
+  color: #ffffff;
+}
+
+.reimb-focus-action-btn.is-meal:hover {
+  background: #b45309;
+  border-color: #b45309;
+}
+
+.reimb-focus-action-btn.is-reset {
+  color: #64748b;
+}
+
+.reimb-focus-candidates {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(217, 119, 6, 0.28);
+}
+
+.reimb-focus-cand-label {
+  font-size: 11.5px;
+  color: #92400e;
+  font-weight: 600;
+}
+
+.reimb-focus-cand-pill {
+  border: 1px solid rgba(217, 119, 6, 0.32);
+  background: #ffffff;
+  color: #0f172a;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 11.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 130ms ease;
+}
+
+.reimb-focus-cand-pill small {
+  color: #b45309;
+  font-weight: 600;
+}
+
+.reimb-focus-cand-pill.active {
+  background: #0f172a;
+  border-color: #0f172a;
+  color: #ffffff;
+}
+
+.reimb-focus-cand-pill.active small {
+  color: #fcd34d;
+}
+
+.reimb-kpi-card.is-meal-hero {
+  background: linear-gradient(160deg, #fffbeb 0%, #ffffff 78%);
+  border-color: #f59e0b;
+  box-shadow: 0 10px 26px -14px rgba(217, 119, 6, 0.4);
+}
+
+.reimb-kpi-card.is-meal-hero .reimb-kpi-value {
+  color: #b45309;
+}
+
+.reimb-col-meal .reimb-meal-self-sub {
+  font-size: 11px;
+  color: #92400e;
+  font-weight: 600;
+}
+
+.reimb-tree-row.is-search-hit,
+.reimb-rank-row.is-search-hit {
+  background: rgba(254, 243, 199, 0.45) !important;
+}
+
+.reimb-tree-row.is-search-hit td:first-child,
+.reimb-rank-row.is-search-hit td:first-child {
+  box-shadow: inset 3px 0 0 #d97706;
+}
+
+.reimb-alias-editor.is-drawer,
+.reimb-alias-editor.is-focus {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.reimb-alias-editor.is-drawer .reimb-alias-input {
+  width: 220px;
+  height: 30px;
+  font-size: 13px;
+}
+
+.reimb-alias-editor.is-focus .reimb-alias-input {
+  width: 190px;
+  height: 28px;
+}
+
+.reimb-alias-save-btn {
+  padding: 5px 12px !important;
+  font-size: 12px !important;
+  height: 30px;
+}
+
+.reimb-alias-editor.is-focus .reimb-alias-save-btn {
+  height: 28px;
+  padding: 4px 10px !important;
+}
+
+.reimb-mini-btn.is-danger {
+  color: #b91c1c;
+  border-color: rgba(220, 38, 38, 0.28);
+  background: rgba(254, 242, 242, 0.85);
+}
+
+.reimb-mini-btn.is-danger:hover {
+  background: #fee2e2;
+  border-color: #ef4444;
+}
+
+.reimb-dkpi.is-meal-tile {
+  border-color: #f59e0b;
+  background: linear-gradient(155deg, #fffbeb 0%, #ffffff 82%);
+}
+
+.reimb-drawer-tabs-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.reimb-drawer-tabs-row .reimb-drawer-tabs {
+  margin-bottom: 0;
+}
+
+.reimb-drawer-meal-toggle {
+  border: 1px solid rgba(217, 119, 6, 0.38);
+  background: #fffbeb;
+  color: #b45309;
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: all 140ms ease;
+}
+
+.reimb-drawer-meal-toggle:hover {
+  background: #fef3c7;
+}
+
+.reimb-drawer-meal-toggle.active {
+  background: #d97706;
+  border-color: #d97706;
+  color: #ffffff;
+}
+
+:root[data-theme="obsidian"] .reimb-focus-banner {
+  background: #f6f5f1;
+  border-color: #d97706;
+}
+
+:root[data-theme="obsidian"] .reimb-kpi-card.is-meal-hero {
+  background: linear-gradient(160deg, #fef9e7 0%, #f6f5f1 82%);
+  border-color: #d97706;
+}
+
+:root[data-theme="obsidian"] .reimb-dkpi.is-meal-tile {
+  background: linear-gradient(155deg, #fef9e7 0%, #f6f5f1 82%);
+  border-color: #d97706;
+}
+
+:root[data-theme="obsidian"] .reimb-drawer-meal-toggle {
+  background: rgba(217, 119, 6, 0.16);
+  border-color: rgba(245, 158, 11, 0.45);
+  color: #fcd34d;
+}
+
+:root[data-theme="obsidian"] .reimb-drawer-meal-toggle.active {
+  background: #d97706;
+  border-color: #d97706;
+  color: #ffffff;
 }
 
 @media (max-width: 1024px) {

@@ -55,6 +55,7 @@ import { ReimbursementImportModal } from './ReimbursementImportModal.tsx';
 type ViewTab = 'tree' | 'ranking' | 'entries';
 type RankingMode = 'team' | 'personal';
 type DrawerTab = 'all' | 'self' | 'downline';
+type AliasEditSource = 'tree' | 'drawer' | 'ranking' | 'focus';
 
 interface ReimbursementViewProps {
   connection: StorageConnectionInfo;
@@ -68,13 +69,23 @@ interface ReimbursementViewProps {
 const EXPENSE_PILL_IDS: ReimbursementCategoryId[] = [
   'meal',
   'studio',
-  'support',
   'supplies',
   'marketing',
-  'redpacket',
   'travel',
   'other',
 ];
+
+const OPTIONAL_PILL_IDS: ReimbursementCategoryId[] = [
+  'support',
+  'redpacket',
+  'salary',
+  'bonus',
+];
+
+function isImeEnter(e: React.KeyboardEvent<HTMLInputElement>): boolean {
+  const native = e.nativeEvent as KeyboardEvent & { keyCode?: number };
+  return e.key === 'Enter' && !native.isComposing && native.keyCode !== 229;
+}
 
 export function ReimbursementView({
   connection,
@@ -101,14 +112,20 @@ export function ReimbursementView({
   const [deductReversals, setDeductReversals] = useState(true);
   const [batchId, setBatchId] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [focusedOverrideUser, setFocusedOverrideUser] = useState<string | null>(null);
   const [onlyBranchesWithAmount, setOnlyBranchesWithAmount] = useState(true);
   const [maskPhone, setMaskPhone] = useState(false);
 
   const [expandedNodes, setExpandedNodes] = useState<Set<string>>(() => new Set());
   const [selectedUsername, setSelectedUsername] = useState<string | null>(null);
   const [drawerTab, setDrawerTab] = useState<DrawerTab>('all');
-  const [editingAliasUser, setEditingAliasUser] = useState<string | null>(null);
+  const [drawerOnlyMeal, setDrawerOnlyMeal] = useState(false);
+  const [editingAlias, setEditingAlias] = useState<{
+    username: string;
+    source: AliasEditSource;
+  } | null>(null);
   const [aliasDraft, setAliasDraft] = useState('');
+  const [savingAlias, setSavingAlias] = useState(false);
   const [entryVisibleLimit, setEntryVisibleLimit] = useState(120);
 
   const [importModalOpen, setImportModalOpen] = useState(false);
@@ -150,6 +167,37 @@ export function ReimbursementView({
     [state, filters],
   );
 
+  // Active focused single account when searching by phone / alias / userId
+  const activeFocusedNode = useMemo(() => {
+    if (!analytics.focusedAccount) return null;
+    if (focusedOverrideUser) {
+      const candidate = analytics.matchedAccounts.find(
+        (n) => n.username === focusedOverrideUser,
+      );
+      if (candidate) return candidate;
+    }
+    return analytics.focusedAccount;
+  }, [analytics.focusedAccount, analytics.matchedAccounts, focusedOverrideUser]);
+
+  const activeFocusedUplineChain = useMemo(() => {
+    if (!activeFocusedNode) return [];
+    const chain: Array<{ username: string; alias: string; depth: number }> = [];
+    const seen = new Set<string>();
+    let cur: HierarchyTreeNode | undefined = activeFocusedNode;
+    while (cur && !seen.has(cur.username)) {
+      seen.add(cur.username);
+      chain.unshift({
+        username: cur.username,
+        alias: cur.alias,
+        depth: cur.depth,
+      });
+      cur = cur.parentUsername
+        ? analytics.allNodesByUsername[cur.parentUsername]
+        : undefined;
+    }
+    return chain;
+  }, [activeFocusedNode, analytics.allNodesByUsername]);
+
   // Auto-expand root nodes (depth 0) on first load so L1 team leaders are immediately visible
   useEffect(() => {
     if (hasInitializedExpandRef.current) return;
@@ -159,12 +207,13 @@ export function ReimbursementView({
     }
   }, [analytics.roots]);
 
-  // Escape closes drawer (when import modal is closed)
+  // Escape closes drawer (when import modal is closed and no alias input is focused)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (e.key === 'Escape' && selectedUsername && !importModalOpen) {
+        setEditingAlias(null);
         setSelectedUsername(null);
       }
     };
@@ -181,6 +230,21 @@ export function ReimbursementView({
     if (!selectedUsername) return null;
     return buildMemberDetailSummary(state, analytics, selectedUsername, filters);
   }, [selectedUsername, state, analytics, filters]);
+
+  const openMemberDrawer = useCallback(
+    (username: string, tab: DrawerTab = 'all', onlyMeal = false) => {
+      setEditingAlias(null);
+      setSelectedUsername(username);
+      setDrawerTab(tab);
+      setDrawerOnlyMeal(onlyMeal);
+      if (onlyMeal) {
+        setEnabledCategories((prev) =>
+          prev.includes('meal') ? prev : ['meal', ...prev],
+        );
+      }
+    },
+    [],
+  );
 
   const toggleCategory = (catId: ReimbursementCategoryId) => {
     setEnabledCategories((prev) =>
@@ -240,16 +304,22 @@ export function ReimbursementView({
     onNotify('已清空报销统计记录（已保留成员中文备注名，收益表零受影响）');
   };
 
-  const startEditAlias = (username: string, currentAlias: string) => {
-    setEditingAliasUser(username);
+  const startEditAlias = (
+    username: string,
+    currentAlias: string,
+    source: AliasEditSource,
+  ) => {
+    setEditingAlias({ username, source });
     setAliasDraft(currentAlias);
   };
 
-  const commitAlias = async (username: string) => {
-    const nextVal = aliasDraft.trim();
+  const commitAlias = async (username: string, overrideValue?: string) => {
+    if (savingAlias) return;
+    const nextVal = (overrideValue !== undefined ? overrideValue : aliasDraft).trim();
     const prevVal = state.aliases[username] || '';
-    setEditingAliasUser(null);
+    setEditingAlias(null);
     if (nextVal === prevVal) return;
+    setSavingAlias(true);
     try {
       const res = await reimbursementApi.setAlias(connection, username, nextVal);
       setVersion(res.version);
@@ -261,6 +331,8 @@ export function ReimbursementView({
       );
     } catch (err) {
       onNotify(err instanceof Error ? err.message : '保存备注名失败');
+    } finally {
+      setSavingAlias(false);
     }
   };
 
@@ -349,6 +421,7 @@ export function ReimbursementView({
       const hasChildren = node.children.length > 0;
       const isExpanded = forceExpandForSearch || expandedNodes.has(node.username);
       const isSelected = selectedUsername === node.username;
+      const isSearchHit = Boolean(searchQuery.trim() && node.directAccountMatch);
       const barPct =
         node.depth === 0
           ? 100
@@ -358,21 +431,25 @@ export function ReimbursementView({
         Object.entries(node.teamByCategory) as Array<[ReimbursementCategoryId, number]>
       )
         .filter(([, v]) => v !== 0)
-        .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
+        .sort((a, b) => {
+          if (a[0] === 'meal') return -1;
+          if (b[0] === 'meal') return 1;
+          return Math.abs(b[1]) - Math.abs(a[1]);
+        })
         .slice(0, 3);
 
-      const isEditingThis = editingAliasUser === node.username;
+      const isEditingThis =
+        editingAlias?.source === 'tree' && editingAlias.username === node.username;
 
       return (
         <Fragment key={node.username}>
           <tr
             className={`reimb-tree-row depth-${Math.min(node.depth, 6)} ${
               isSelected ? 'selected' : ''
-            } ${node.selfAmount === 0 && node.teamAmount > 0 ? 'is-passthrough' : ''}`}
-            onClick={() => {
-              setSelectedUsername(node.username);
-              setDrawerTab('all');
-            }}
+            } ${isSearchHit ? 'is-search-hit' : ''} ${
+              node.selfAmount === 0 && node.teamAmount > 0 ? 'is-passthrough' : ''
+            }`}
+            onClick={() => openMemberDrawer(node.username, 'all', false)}
           >
             {/* Hierarchy Account Column */}
             <td className="reimb-col-member">
@@ -415,8 +492,13 @@ export function ReimbursementView({
                       onChange={(e) => setAliasDraft(e.target.value)}
                       onBlur={() => void commitAlias(node.username)}
                       onKeyDown={(e) => {
-                        if (e.key === 'Enter') void commitAlias(node.username);
-                        if (e.key === 'Escape') setEditingAliasUser(null);
+                        if (isImeEnter(e)) {
+                          e.preventDefault();
+                          void commitAlias(node.username);
+                        } else if (e.key === 'Escape') {
+                          e.stopPropagation();
+                          setEditingAlias(null);
+                        }
                       }}
                     />
                     <button
@@ -450,7 +532,7 @@ export function ReimbursementView({
                       aria-label={`备注 ${node.username}`}
                       onClick={(e) => {
                         e.stopPropagation();
-                        startEditAlias(node.username, node.alias);
+                        startEditAlias(node.username, node.alias, 'tree');
                       }}
                     >
                       <Pencil size={11} />
@@ -469,6 +551,27 @@ export function ReimbursementView({
               </span>
               {node.directChildCount > 0 && (
                 <span className="reimb-size-sub">直属 {node.directChildCount}</span>
+              )}
+            </td>
+
+            {/* Merged Meal / Group Dining Column (FIRST amount column, dual-line: team + self!) */}
+            <td className="reimb-col-num reimb-col-meal tabular-nums">
+              {node.teamMealAmount !== 0 || node.selfMealAmount !== 0 ? (
+                <div className="reimb-money-cell">
+                  <span className="reimb-meal-val">
+                    ¥{formatMoney(node.teamMealAmount)}
+                  </span>
+                  {node.descendantCount > 0 ? (
+                    <small className="reimb-meal-self-sub">
+                      本人 ¥{formatMoney(node.selfMealAmount)}
+                      {node.selfMealCount > 0 ? ` · ${node.selfMealCount}笔` : ''}
+                    </small>
+                  ) : (
+                    <small>{node.selfMealCount} 笔</small>
+                  )}
+                </div>
+              ) : (
+                <span className="empty-dash">—</span>
               )}
             </td>
 
@@ -497,15 +600,6 @@ export function ReimbursementView({
               </div>
             </td>
 
-            {/* Merged Meal / Group Dining Column */}
-            <td className="reimb-col-num tabular-nums">
-              {node.teamMealAmount !== 0 ? (
-                <span className="reimb-meal-val">¥{formatMoney(node.teamMealAmount)}</span>
-              ) : (
-                <span className="empty-dash">—</span>
-              )}
-            </td>
-
             {/* Category Breakdown Pills */}
             <td className="reimb-col-cats">
               <div className="reimb-row-cat-list tabular-nums">
@@ -529,12 +623,22 @@ export function ReimbursementView({
     });
   };
 
-  const drawerEntries = useMemo(() => {
+  const drawerScopedEntries = useMemo(() => {
     if (!selectedDetail) return [];
     if (drawerTab === 'self') return selectedDetail.selfEntries;
     if (drawerTab === 'downline') return selectedDetail.downlineEntries;
     return selectedDetail.allTeamEntries;
   }, [selectedDetail, drawerTab]);
+
+  const drawerMealCount = useMemo(
+    () => drawerScopedEntries.filter((e) => e.category === 'meal').length,
+    [drawerScopedEntries],
+  );
+
+  const drawerEntries = useMemo(() => {
+    if (!drawerOnlyMeal) return drawerScopedEntries;
+    return drawerScopedEntries.filter((e) => e.category === 'meal');
+  }, [drawerScopedEntries, drawerOnlyMeal]);
 
   return (
     <div className="reimb-page-shell">
@@ -673,84 +777,391 @@ export function ReimbursementView({
           className="reimb-canvas"
           data-export-bg={theme === 'obsidian' ? '#101113' : '#ffffff'}
         >
-          {/* 4 Linked Executive KPI Cards */}
-          <section className="reimb-kpi-grid tabular-nums" aria-label="报销统计核心指标">
-            <div className="reimb-kpi-card is-primary">
-              <div className="reimb-kpi-head">
-                <span>当前口径报销净总额</span>
-                <ReceiptText size={15} />
-              </div>
-              <strong className="reimb-kpi-value">
-                ¥{formatMoney(analytics.totalAmount)}
-              </strong>
-              <span className="reimb-kpi-sub">
-                共 {analytics.totalCount} 笔有效报销
-                {analytics.totalReversalCount > 0
-                  ? ` · 已扣 ${analytics.totalReversalCount} 笔冲销 (¥${formatMoney(
-                      Math.abs(analytics.totalReversalAmount),
-                    )})`
-                  : ''}
-              </span>
-            </div>
-
-            <div className="reimb-kpi-card is-meal">
-              <div className="reimb-kpi-head">
-                <span>餐费 / 聚餐报销（已合并）</span>
-                <Utensils size={15} />
-              </div>
-              <strong className="reimb-kpi-value">
-                ¥{formatMoney(analytics.mealAmount)}
-              </strong>
-              <span className="reimb-kpi-sub">
-                {analytics.mealCount} 笔 · 占当前口径 {analytics.mealSharePct}%
-              </span>
-            </div>
-
-            <div className="reimb-kpi-card">
-              <div className="reimb-kpi-head">
-                <span>涉及报销人数 / 团队树谱</span>
-                <Users size={15} />
-              </div>
-              <strong className="reimb-kpi-value">
-                {analytics.activeClaimantCount} / {analytics.totalMemberCount} 人
-              </strong>
-              <span className="reimb-kpi-sub">
-                自动识别最深 {analytics.maxDepth} 层上下级关系 · 共 {state.batches.length} 批账单
-              </span>
-            </div>
-
-            <div
-              className="reimb-kpi-card is-clickable"
-              onClick={() => {
-                if (analytics.topLeader) {
-                  setSelectedUsername(analytics.topLeader.username);
-                  setDrawerTab('all');
-                }
-              }}
-              title="点击查看该团队长整条线的报销对账详情"
+          {/* Focused Single-Account Context Bar (shown when searching a phone / alias / userId) */}
+          {activeFocusedNode && (
+            <section
+              className="reimb-focus-banner"
+              id="reimb-focus-banner"
+              aria-label="当前聚焦账号"
             >
-              <div className="reimb-kpi-head">
-                <span>整条团队报销 Top 1 团队长</span>
-                <Trophy size={15} />
+              <div className="reimb-focus-main">
+                <span className="reimb-focus-pill">单账号聚焦</span>
+                <span
+                  className={`reimb-level-tag level-${Math.min(activeFocusedNode.depth, 4)}`}
+                >
+                  {activeFocusedNode.depth === 0 ? '根节点' : `L${activeFocusedNode.depth}`}
+                </span>
+
+                {editingAlias?.source === 'focus' &&
+                editingAlias.username === activeFocusedNode.username ? (
+                  <div className="reimb-alias-editor is-focus hide-on-export">
+                    <input
+                      type="text"
+                      className="reimb-alias-input"
+                      value={aliasDraft}
+                      placeholder="输入中文备注名（如 张总·1队）"
+                      autoFocus
+                      onChange={(e) => setAliasDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (isImeEnter(e)) {
+                          e.preventDefault();
+                          void commitAlias(activeFocusedNode.username);
+                        } else if (e.key === 'Escape') {
+                          e.stopPropagation();
+                          setEditingAlias(null);
+                        }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="btn-primary reimb-alias-save-btn"
+                      disabled={savingAlias}
+                      onClick={() => void commitAlias(activeFocusedNode.username)}
+                    >
+                      保存
+                    </button>
+                    {activeFocusedNode.alias && (
+                      <button
+                        type="button"
+                        className="reimb-mini-btn is-danger"
+                        disabled={savingAlias}
+                        onClick={() => void commitAlias(activeFocusedNode.username, '')}
+                      >
+                        清空
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="reimb-mini-btn"
+                      onClick={() => setEditingAlias(null)}
+                    >
+                      取消
+                    </button>
+                  </div>
+                ) : (
+                  <div className="reimb-focus-identity">
+                    <strong className="tabular-nums">
+                      {formatMemberDisplayName(
+                        activeFocusedNode.username,
+                        state.aliases,
+                        maskPhone,
+                      )}
+                    </strong>
+                    <button
+                      type="button"
+                      id="reimb-focus-edit-alias-btn"
+                      className="reimb-mini-btn hide-on-export"
+                      onClick={() =>
+                        startEditAlias(
+                          activeFocusedNode.username,
+                          activeFocusedNode.alias,
+                          'focus',
+                        )
+                      }
+                    >
+                      <Pencil size={11} />
+                      <span>{activeFocusedNode.alias ? '改备注名' : '起中文名'}</span>
+                    </button>
+                  </div>
+                )}
+
+                {activeFocusedUplineChain.length > 1 && (
+                  <div className="reimb-focus-chain tabular-nums">
+                    {activeFocusedUplineChain.map((step, i) => (
+                      <Fragment key={step.username}>
+                        {i > 0 && <ChevronRight size={11} className="reimb-chain-arrow" />}
+                        <span
+                          className={
+                            step.username === activeFocusedNode.username ? 'is-current' : ''
+                          }
+                        >
+                          {formatMemberDisplayName(step.username, state.aliases, maskPhone)}
+                        </span>
+                      </Fragment>
+                    ))}
+                  </div>
+                )}
               </div>
-              <strong className="reimb-kpi-value reimb-kpi-leader">
-                {analytics.topLeader
-                  ? formatMemberDisplayName(
-                      analytics.topLeader.username,
-                      state.aliases,
-                      maskPhone,
-                    )
-                  : '—'}
-              </strong>
-              <span className="reimb-kpi-sub">
-                {analytics.topLeader
-                  ? `整条线 ¥${formatMoney(analytics.topLeader.teamAmount)}（本人 ¥${formatMoney(
-                      analytics.topLeader.selfAmount,
-                    )} · ${analytics.topLeader.descendantCount + 1} 人）`
-                  : '暂无数据'}
-              </span>
-            </div>
-          </section>
+
+              <div className="reimb-focus-actions hide-on-export">
+                <button
+                  type="button"
+                  id="reimb-focus-meal-detail-btn"
+                  className="reimb-focus-action-btn is-meal"
+                  onClick={() => openMemberDrawer(activeFocusedNode.username, 'self', true)}
+                >
+                  <Utensils size={12} />
+                  <span>只看TA的餐费明细</span>
+                </button>
+                <button
+                  type="button"
+                  id="reimb-focus-open-drawer-btn"
+                  className="reimb-focus-action-btn"
+                  onClick={() => openMemberDrawer(activeFocusedNode.username, 'all', false)}
+                >
+                  <ReceiptText size={12} />
+                  <span>打开完整对账抽屉</span>
+                </button>
+                <button
+                  type="button"
+                  id="reimb-focus-reset-btn"
+                  className="reimb-focus-action-btn is-reset"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setFocusedOverrideUser(null);
+                  }}
+                >
+                  <X size={12} />
+                  <span>返回全盘汇总</span>
+                </button>
+              </div>
+
+              {analytics.matchedAccounts.length > 1 && (
+                <div className="reimb-focus-candidates hide-on-export tabular-nums">
+                  <span className="reimb-focus-cand-label">
+                    匹配到 {analytics.matchedAccounts.length} 个账号，点击切换：
+                  </span>
+                  {analytics.matchedAccounts.slice(0, 8).map((cand) => (
+                    <button
+                      key={cand.username}
+                      type="button"
+                      className={`reimb-focus-cand-pill ${
+                        cand.username === activeFocusedNode.username ? 'active' : ''
+                      }`}
+                      onClick={() => setFocusedOverrideUser(cand.username)}
+                    >
+                      <span>
+                        {formatMemberDisplayName(cand.username, state.aliases, maskPhone)}
+                      </span>
+                      <small>餐费 ¥{formatMoney(cand.selfMealTotalAlways)}</small>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* 4 Linked Executive KPI Cards (auto-switches to Focused Account Meal-Priority View when searching an account) */}
+          {activeFocusedNode ? (
+            <section
+              className="reimb-kpi-grid is-focused-mode tabular-nums"
+              aria-label="当前搜索账号报销指标"
+            >
+              {/* Card 1: Personal Meal & Group Dining (Highest Priority) */}
+              <div
+                className="reimb-kpi-card is-meal is-meal-hero is-clickable"
+                id="reimb-focus-kpi-self-meal"
+                onClick={() => openMemberDrawer(activeFocusedNode.username, 'self', true)}
+                title="点击查看该账号本人的全部餐费/聚餐明细"
+              >
+                <div className="reimb-kpi-head">
+                  <span>本人餐费 / 聚餐报销（已合并）</span>
+                  <Utensils size={15} />
+                </div>
+                <strong className="reimb-kpi-value">
+                  ¥{formatMoney(activeFocusedNode.selfMealTotalAlways)}
+                </strong>
+                <span className="reimb-kpi-sub">
+                  本人 {activeFocusedNode.selfMealCountAlways} 笔
+                  {activeFocusedNode.selfMealReversalCountAlways > 0
+                    ? ` · 已扣 ${activeFocusedNode.selfMealReversalCountAlways} 笔冲销`
+                    : ''}
+                  {!enabledCategories.includes('meal')
+                    ? ' · 餐费未勾选（点击直达明细）'
+                    : activeFocusedNode.selfAmount > 0
+                      ? ` · 占本人报销 ${Math.round((activeFocusedNode.selfMealTotalAlways / activeFocusedNode.selfAmount) * 1000) / 10}%`
+                      : ' · 点击查看本人餐费明细'}
+                </span>
+              </div>
+
+              {/* Card 2: Team Meal (for leaders) OR Upline Chain (for leaf accounts) */}
+              {activeFocusedNode.descendantCount > 0 ? (
+                <div
+                  className="reimb-kpi-card is-meal is-clickable"
+                  id="reimb-focus-kpi-team-meal"
+                  onClick={() => openMemberDrawer(activeFocusedNode.username, 'all', true)}
+                  title="点击查看整条团队的全部餐费/聚餐明细"
+                >
+                  <div className="reimb-kpi-head">
+                    <span>整条团队餐费 / 聚餐报销</span>
+                    <Users size={15} />
+                  </div>
+                  <strong className="reimb-kpi-value">
+                    ¥{formatMoney(activeFocusedNode.teamMealTotalAlways)}
+                  </strong>
+                  <span className="reimb-kpi-sub">
+                    含下级 ¥
+                    {formatMoney(
+                      Math.round(
+                        (activeFocusedNode.teamMealTotalAlways -
+                          activeFocusedNode.selfMealTotalAlways) *
+                          100,
+                      ) / 100,
+                    )}{' '}
+                    · 共 {activeFocusedNode.teamMealCountAlways} 笔
+                    {activeFocusedNode.teamMealReversalCountAlways > 0
+                      ? `（已扣 ${activeFocusedNode.teamMealReversalCountAlways} 笔冲销）`
+                      : ''}
+                  </span>
+                </div>
+              ) : (
+                <div
+                  className={`reimb-kpi-card ${
+                    activeFocusedNode.parentUsername ? 'is-clickable' : ''
+                  }`}
+                  id="reimb-focus-kpi-upline"
+                  onClick={() => {
+                    if (activeFocusedNode.parentUsername) {
+                      openMemberDrawer(activeFocusedNode.parentUsername, 'all', false);
+                    }
+                  }}
+                  title={
+                    activeFocusedNode.parentUsername
+                      ? '点击查看直属上级的团队报销详情'
+                      : undefined
+                  }
+                >
+                  <div className="reimb-kpi-head">
+                    <span>直属上级与归属链</span>
+                    <GitBranch size={15} />
+                  </div>
+                  <strong className="reimb-kpi-value reimb-kpi-leader">
+                    {activeFocusedNode.parentUsername
+                      ? formatMemberDisplayName(
+                          activeFocusedNode.parentUsername,
+                          state.aliases,
+                          maskPhone,
+                        )
+                      : '顶级账号'}
+                  </strong>
+                  <span className="reimb-kpi-sub">
+                    末端成员（无下级）· L{activeFocusedNode.depth} 层级
+                    {activeFocusedNode.parentUsername ? ' · 点此查看上级团队' : ''}
+                  </span>
+                </div>
+              )}
+
+              {/* Card 3: Personal Total in Current Scope */}
+              <div
+                className="reimb-kpi-card is-primary is-clickable"
+                id="reimb-focus-kpi-self-total"
+                onClick={() => openMemberDrawer(activeFocusedNode.username, 'self', false)}
+                title="点击查看该账号本人的全部报销明细"
+              >
+                <div className="reimb-kpi-head">
+                  <span>本人当前口径报销净额</span>
+                  <ReceiptText size={15} />
+                </div>
+                <strong className="reimb-kpi-value">
+                  ¥{formatMoney(activeFocusedNode.selfAmount)}
+                </strong>
+                <span className="reimb-kpi-sub">
+                  本人 {activeFocusedNode.selfCount} 笔有效报销
+                  {activeFocusedNode.selfReversalCount > 0
+                    ? ` · 含 ${activeFocusedNode.selfReversalCount} 笔冲销`
+                    : ''}
+                  {' · 点击查明细'}
+                </span>
+              </div>
+
+              {/* Card 4: Full Team Rollup & Drawer Entry */}
+              <div
+                className="reimb-kpi-card is-clickable"
+                id="reimb-focus-kpi-team-total"
+                onClick={() => openMemberDrawer(activeFocusedNode.username, 'all', false)}
+                title="点击打开该账号的完整上下级对账抽屉"
+              >
+                <div className="reimb-kpi-head">
+                  <span>整条团队累计报销</span>
+                  <Trophy size={15} />
+                </div>
+                <strong className="reimb-kpi-value">
+                  ¥{formatMoney(activeFocusedNode.teamAmount)}
+                </strong>
+                <span className="reimb-kpi-sub">
+                  整条线 {activeFocusedNode.descendantCount + 1} 人（直属{' '}
+                  {activeFocusedNode.directChildCount} 人）· {activeFocusedNode.teamCount} 笔
+                </span>
+              </div>
+            </section>
+          ) : (
+            <section className="reimb-kpi-grid tabular-nums" aria-label="报销统计核心指标">
+              <div className="reimb-kpi-card is-primary">
+                <div className="reimb-kpi-head">
+                  <span>当前口径报销净总额</span>
+                  <ReceiptText size={15} />
+                </div>
+                <strong className="reimb-kpi-value">
+                  ¥{formatMoney(analytics.totalAmount)}
+                </strong>
+                <span className="reimb-kpi-sub">
+                  共 {analytics.totalCount} 笔有效报销
+                  {analytics.totalReversalCount > 0
+                    ? ` · 已扣 ${analytics.totalReversalCount} 笔冲销 (¥${formatMoney(
+                        Math.abs(analytics.totalReversalAmount),
+                      )})`
+                    : ''}
+                </span>
+              </div>
+
+              <div className="reimb-kpi-card is-meal">
+                <div className="reimb-kpi-head">
+                  <span>餐费 / 聚餐报销（已合并）</span>
+                  <Utensils size={15} />
+                </div>
+                <strong className="reimb-kpi-value">
+                  ¥{formatMoney(analytics.mealAmount)}
+                </strong>
+                <span className="reimb-kpi-sub">
+                  {analytics.mealCount} 笔 · 占当前口径 {analytics.mealSharePct}%
+                </span>
+              </div>
+
+              <div className="reimb-kpi-card">
+                <div className="reimb-kpi-head">
+                  <span>涉及报销人数 / 团队树谱</span>
+                  <Users size={15} />
+                </div>
+                <strong className="reimb-kpi-value">
+                  {analytics.activeClaimantCount} / {analytics.totalMemberCount} 人
+                </strong>
+                <span className="reimb-kpi-sub">
+                  自动识别最深 {analytics.maxDepth} 层上下级关系 · 共 {state.batches.length} 批账单
+                </span>
+              </div>
+
+              <div
+                className="reimb-kpi-card is-clickable"
+                onClick={() => {
+                  if (analytics.topLeader) {
+                    openMemberDrawer(analytics.topLeader.username, 'all', false);
+                  }
+                }}
+                title="点击查看该团队长整条线的报销对账详情"
+              >
+                <div className="reimb-kpi-head">
+                  <span>整条团队报销 Top 1 团队长</span>
+                  <Trophy size={15} />
+                </div>
+                <strong className="reimb-kpi-value reimb-kpi-leader">
+                  {analytics.topLeader
+                    ? formatMemberDisplayName(
+                        analytics.topLeader.username,
+                        state.aliases,
+                        maskPhone,
+                      )
+                    : '—'}
+                </strong>
+                <span className="reimb-kpi-sub">
+                  {analytics.topLeader
+                    ? `整条线 ¥${formatMoney(analytics.topLeader.teamAmount)}（本人 ¥${formatMoney(
+                        analytics.topLeader.selfAmount,
+                      )} · ${analytics.topLeader.descendantCount + 1} 人）`
+                    : '暂无数据'}
+                </span>
+              </div>
+            </section>
+          )}
 
           {/* Category Filter Pills & Control Strip */}
           <section className="reimb-filter-panel hide-on-export">
@@ -760,14 +1171,15 @@ export function ReimbursementView({
                 id="reimb-preset-all-btn"
                 className={`reimb-cat-chip is-preset ${
                   !isOnlyMealMode &&
-                  DEFAULT_EXPENSE_CATEGORIES.every((c) => enabledCategories.includes(c))
+                  DEFAULT_EXPENSE_CATEGORIES.every((c) => enabledCategories.includes(c)) &&
+                  enabledCategories.every((c) => DEFAULT_EXPENSE_CATEGORIES.includes(c))
                     ? 'active'
                     : ''
                 }`}
                 onClick={() => setEnabledCategories([...DEFAULT_EXPENSE_CATEGORIES])}
               >
                 <Layers size={12} />
-                <span>全部 7 类报销</span>
+                <span>全部 5 类纯报销</span>
               </button>
 
               <button
@@ -806,8 +1218,8 @@ export function ReimbursementView({
 
               <span className="reimb-cat-sep" aria-hidden="true" />
 
-              {/* Optional non-reimbursement comparison categories: Salary & Bonus */}
-              {(['salary', 'bonus'] as ReimbursementCategoryId[]).map((cid) => {
+              {/* Optional comparison categories (not counted in default 5 pure-reimbursement total) */}
+              {OPTIONAL_PILL_IDS.map((cid) => {
                 const item = analytics.categorySummaries[cid];
                 if (item.count === 0 && item.reversalCount === 0) return null;
                 const meta = REIMBURSEMENT_CATEGORIES[cid];
@@ -819,11 +1231,16 @@ export function ReimbursementView({
                     id={`reimb-toggle-${cid}-btn`}
                     className={`reimb-cat-chip is-extra ${checked ? 'active' : ''}`}
                     onClick={() => toggleCategory(cid)}
-                    title="默认不计入报销总计，点击可临时勾入对照查看"
+                    title="默认不计入 5 类纯报销总计，点击可临时勾入对照查看"
                   >
-                    <Award size={12} />
+                    {cid === 'salary' || cid === 'bonus' ? (
+                      <Award size={12} />
+                    ) : (
+                      <span className="reimb-dot" style={{ background: meta.color }} />
+                    )}
                     <span>{meta.shortLabel}</span>
                     <strong>¥{formatMoney(item.netAmount)}</strong>
+                    <small>{item.count}笔</small>
                   </button>
                 );
               })}
@@ -833,13 +1250,14 @@ export function ReimbursementView({
               <div className="reimb-search-wrap">
                 <Search size={14} />
                 <input
-                  type="search"
+                  type="text"
                   id="reimb-search-input"
                   className="reimb-search-input"
                   value={searchQuery}
                   placeholder="搜索手机号 / 中文备注名 / 上级账号 / 原始备注…"
                   onChange={(e) => {
                     setSearchQuery(e.target.value);
+                    setFocusedOverrideUser(null);
                     setEntryVisibleLimit(120);
                   }}
                 />
@@ -848,7 +1266,10 @@ export function ReimbursementView({
                     type="button"
                     className="reimb-search-clear"
                     aria-label="清空搜索"
-                    onClick={() => setSearchQuery('')}
+                    onClick={() => {
+                      setSearchQuery('');
+                      setFocusedOverrideUser(null);
+                    }}
                   >
                     <X size={12} />
                   </button>
@@ -1008,10 +1429,10 @@ export function ReimbursementView({
                       <th style={{ textAlign: 'left', minWidth: 300 }}>
                         上下级成员账号 / 备注名（点行看详情 · 点编辑图标起中文名）
                       </th>
-                      <th style={{ width: 96 }}>团队规模</th>
-                      <th style={{ width: 145 }}>本人直接报销</th>
+                      <th style={{ width: 92 }}>团队规模</th>
+                      <th style={{ width: 155 }}>餐费 / 聚餐（团队·本人）</th>
+                      <th style={{ width: 140 }}>本人直接报销</th>
                       <th style={{ width: 185 }}>整条团队累计报销</th>
-                      <th style={{ width: 135 }}>其中：餐费/聚餐</th>
                       <th style={{ textAlign: 'left', minWidth: 240 }}>主要报销构成</th>
                     </tr>
                   </thead>
@@ -1037,17 +1458,17 @@ export function ReimbursementView({
                   <thead>
                     <tr>
                       <th style={{ width: 62 }}>排名</th>
-                      <th style={{ textAlign: 'left', minWidth: 220 }}>成员 / 备注名</th>
-                      <th style={{ width: 76 }}>层级</th>
-                      <th style={{ textAlign: 'left', width: 165 }}>直属上级</th>
-                      <th style={{ width: 220 }}>
+                      <th style={{ textAlign: 'left', minWidth: 235 }}>成员 / 备注名</th>
+                      <th style={{ width: 72 }}>层级</th>
+                      <th style={{ textAlign: 'left', width: 160 }}>直属上级</th>
+                      <th style={{ width: 155 }}>餐费 / 聚餐</th>
+                      <th style={{ width: 215 }}>
                         {rankingMode === 'team' ? '整条团队累计报销' : '个人直接报销'}
                       </th>
                       <th style={{ width: 135 }}>
                         {rankingMode === 'team' ? '本人直接报销' : '整条团队累计'}
                       </th>
-                      <th style={{ width: 135 }}>餐费 / 聚餐</th>
-                      <th style={{ width: 96 }}>线人数</th>
+                      <th style={{ width: 92 }}>线人数</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1067,14 +1488,24 @@ export function ReimbursementView({
                           3,
                           Math.min(100, (Math.max(0, primaryVal) / rankingMax) * 100),
                         );
+                        const isEditingRank =
+                          editingAlias?.source === 'ranking' &&
+                          editingAlias.username === node.username;
                         return (
                           <tr
                             key={node.username}
-                            className="reimb-rank-row"
-                            onClick={() => {
-                              setSelectedUsername(node.username);
-                              setDrawerTab(rankingMode === 'personal' ? 'self' : 'all');
-                            }}
+                            className={`reimb-rank-row ${
+                              searchQuery.trim() && node.directAccountMatch
+                                ? 'is-search-hit'
+                                : ''
+                            }`}
+                            onClick={() =>
+                              openMemberDrawer(
+                                node.username,
+                                rankingMode === 'personal' ? 'self' : 'all',
+                                false,
+                              )
+                            }
                           >
                             <td className="reimb-col-num tabular-nums">
                               <span
@@ -1086,20 +1517,67 @@ export function ReimbursementView({
                               </span>
                             </td>
                             <td style={{ textAlign: 'left' }}>
-                              <div className="reimb-member-name-wrap">
-                                {node.alias ? (
-                                  <>
-                                    <strong className="reimb-member-alias">{node.alias}</strong>
-                                    <span className="reimb-member-phone tabular-nums">
+                              {isEditingRank ? (
+                                <div
+                                  className="reimb-alias-editor"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  <input
+                                    type="text"
+                                    className="reimb-alias-input"
+                                    value={aliasDraft}
+                                    placeholder="输入备注名（如 张总·1队）"
+                                    autoFocus
+                                    onChange={(e) => setAliasDraft(e.target.value)}
+                                    onBlur={() => void commitAlias(node.username)}
+                                    onKeyDown={(e) => {
+                                      if (isImeEnter(e)) {
+                                        e.preventDefault();
+                                        void commitAlias(node.username);
+                                      } else if (e.key === 'Escape') {
+                                        e.stopPropagation();
+                                        setEditingAlias(null);
+                                      }
+                                    }}
+                                  />
+                                  <button
+                                    type="button"
+                                    className="reimb-alias-ok"
+                                    aria-label="保存备注名"
+                                    onMouseDown={(e) => e.preventDefault()}
+                                    onClick={() => void commitAlias(node.username)}
+                                  >
+                                    <Check size={12} />
+                                  </button>
+                                </div>
+                              ) : (
+                                <div className="reimb-member-name-wrap">
+                                  {node.alias ? (
+                                    <>
+                                      <strong className="reimb-member-alias">{node.alias}</strong>
+                                      <span className="reimb-member-phone tabular-nums">
+                                        {formatMemberAccount(node.username, maskPhone)}
+                                      </span>
+                                    </>
+                                  ) : (
+                                    <strong className="reimb-member-phone-main tabular-nums">
                                       {formatMemberAccount(node.username, maskPhone)}
-                                    </span>
-                                  </>
-                                ) : (
-                                  <strong className="reimb-member-phone-main tabular-nums">
-                                    {formatMemberAccount(node.username, maskPhone)}
-                                  </strong>
-                                )}
-                              </div>
+                                    </strong>
+                                  )}
+                                  <button
+                                    type="button"
+                                    className="reimb-alias-btn hide-on-export"
+                                    title="给该账号起中文备注名（全员同步可见）"
+                                    aria-label={`备注 ${node.username}`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      startEditAlias(node.username, node.alias, 'ranking');
+                                    }}
+                                  >
+                                    <Pencil size={11} />
+                                  </button>
+                                </div>
+                              )}
                             </td>
                             <td className="reimb-col-num">
                               <span className={`reimb-level-tag level-${Math.min(node.depth, 4)}`}>
@@ -1117,6 +1595,35 @@ export function ReimbursementView({
                                   : '顶级'}
                               </span>
                             </td>
+                            <td className="reimb-col-num reimb-col-meal tabular-nums">
+                              {rankingMode === 'team' ? (
+                                node.teamMealAmount !== 0 || node.selfMealAmount !== 0 ? (
+                                  <div className="reimb-money-cell">
+                                    <span className="reimb-meal-val">
+                                      ¥{formatMoney(node.teamMealAmount)}
+                                    </span>
+                                    {node.descendantCount > 0 ? (
+                                      <small className="reimb-meal-self-sub">
+                                        本人 ¥{formatMoney(node.selfMealAmount)}
+                                      </small>
+                                    ) : (
+                                      <small>{node.selfMealCount} 笔</small>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <span className="empty-dash">—</span>
+                                )
+                              ) : node.selfMealAmount !== 0 ? (
+                                <div className="reimb-money-cell">
+                                  <span className="reimb-meal-val">
+                                    ¥{formatMoney(node.selfMealAmount)}
+                                  </span>
+                                  <small>{node.selfMealCount} 笔</small>
+                                </div>
+                              ) : (
+                                <span className="empty-dash">—</span>
+                              )}
+                            </td>
                             <td className="reimb-col-team tabular-nums">
                               <div className="reimb-team-val-row">
                                 <strong className="reimb-team-amount">
@@ -1132,16 +1639,6 @@ export function ReimbursementView({
                             </td>
                             <td className="reimb-col-num tabular-nums">
                               ¥{formatMoney(secondaryVal)}
-                            </td>
-                            <td className="reimb-col-num tabular-nums">
-                              <span className="reimb-meal-val">
-                                ¥
-                                {formatMoney(
-                                  rankingMode === 'team'
-                                    ? node.teamMealAmount
-                                    : node.selfMealAmount,
-                                )}
-                              </span>
                             </td>
                             <td className="reimb-col-num tabular-nums">
                               {node.descendantCount + 1} 人
@@ -1188,10 +1685,7 @@ export function ReimbursementView({
                               <button
                                 type="button"
                                 className="reimb-user-link tabular-nums"
-                                onClick={() => {
-                                  setSelectedUsername(entry.username);
-                                  setDrawerTab('self');
-                                }}
+                                onClick={() => openMemberDrawer(entry.username, 'self', false)}
                               >
                                 {formatMemberDisplayName(
                                   entry.username,
@@ -1290,7 +1784,10 @@ export function ReimbursementView({
           role="dialog"
           aria-modal="true"
           aria-label="成员报销与上下级详情"
-          onClick={() => setSelectedUsername(null)}
+          onClick={() => {
+            setEditingAlias(null);
+            setSelectedUsername(null);
+          }}
         >
           <aside
             className="reimb-drawer-panel"
@@ -1328,7 +1825,10 @@ export function ReimbursementView({
                 type="button"
                 className="icon-close-btn"
                 aria-label="关闭成员详情抽屉"
-                onClick={() => setSelectedUsername(null)}
+                onClick={() => {
+                  setEditingAlias(null);
+                  setSelectedUsername(null);
+                }}
               >
                 <X size={16} />
               </button>
@@ -1358,43 +1858,91 @@ export function ReimbursementView({
                     </h2>
                     <button
                       type="button"
+                      id="reimb-drawer-edit-alias-btn"
                       className="reimb-mini-btn hide-on-export"
-                      onClick={() =>
-                        startEditAlias(
-                          selectedDetail.node.username,
-                          selectedDetail.node.alias,
-                        )
-                      }
+                      onClick={() => {
+                        if (
+                          editingAlias?.source === 'drawer' &&
+                          editingAlias.username === selectedDetail.node.username
+                        ) {
+                          setEditingAlias(null);
+                        } else {
+                          startEditAlias(
+                            selectedDetail.node.username,
+                            selectedDetail.node.alias,
+                            'drawer',
+                          );
+                        }
+                      }}
                     >
                       <Pencil size={11} />
-                      <span>{selectedDetail.node.alias ? '改备注名' : '起中文名'}</span>
+                      <span>
+                        {editingAlias?.source === 'drawer' &&
+                        editingAlias.username === selectedDetail.node.username
+                          ? '收起编辑'
+                          : selectedDetail.node.alias
+                            ? '改备注名'
+                            : '起中文名'}
+                      </span>
                     </button>
                   </div>
 
-                  {editingAliasUser === selectedDetail.node.username && (
-                    <div className="reimb-alias-editor hide-on-export" style={{ marginTop: 8 }}>
-                      <input
-                        type="text"
-                        className="reimb-alias-input"
-                        value={aliasDraft}
-                        placeholder="输入中文备注名（如 张总·1队）"
-                        autoFocus
-                        onChange={(e) => setAliasDraft(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') void commitAlias(selectedDetail.node.username);
-                          if (e.key === 'Escape') setEditingAliasUser(null);
-                        }}
-                      />
-                      <button
-                        type="button"
-                        className="btn-primary"
-                        style={{ padding: '4px 10px', fontSize: 12 }}
-                        onClick={() => void commitAlias(selectedDetail.node.username)}
+                  {editingAlias?.source === 'drawer' &&
+                    editingAlias.username === selectedDetail.node.username && (
+                      <div
+                        className="reimb-alias-editor is-drawer hide-on-export"
+                        id="reimb-drawer-alias-editor"
+                        style={{ marginTop: 10 }}
                       >
-                        保存
-                      </button>
-                    </div>
-                  )}
+                        <input
+                          type="text"
+                          id="reimb-drawer-alias-input"
+                          className="reimb-alias-input"
+                          value={aliasDraft}
+                          placeholder="输入中文备注名（如 张总·1队）"
+                          autoFocus
+                          onFocus={(e) => e.currentTarget.select()}
+                          onChange={(e) => setAliasDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (isImeEnter(e)) {
+                              e.preventDefault();
+                              void commitAlias(selectedDetail.node.username);
+                            } else if (e.key === 'Escape') {
+                              e.stopPropagation();
+                              setEditingAlias(null);
+                            }
+                          }}
+                        />
+                        <button
+                          type="button"
+                          id="reimb-drawer-alias-save-btn"
+                          className="btn-primary reimb-alias-save-btn"
+                          disabled={savingAlias}
+                          onClick={() => void commitAlias(selectedDetail.node.username)}
+                        >
+                          保存
+                        </button>
+                        {selectedDetail.node.alias && (
+                          <button
+                            type="button"
+                            id="reimb-drawer-alias-clear-btn"
+                            className="reimb-mini-btn is-danger"
+                            disabled={savingAlias}
+                            onClick={() => void commitAlias(selectedDetail.node.username, '')}
+                          >
+                            清空备注
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          id="reimb-drawer-alias-cancel-btn"
+                          className="reimb-mini-btn"
+                          onClick={() => setEditingAlias(null)}
+                        >
+                          取消
+                        </button>
+                      </div>
+                    )}
 
                   {/* Full Upline Breadcrumb Chain */}
                   <div className="reimb-chain-box">
@@ -1408,7 +1956,10 @@ export function ReimbursementView({
                             className={`reimb-crumb-btn ${
                               step.username === selectedDetail.node.username ? 'current' : ''
                             }`}
-                            onClick={() => setSelectedUsername(step.username)}
+                            onClick={() => {
+                              setEditingAlias(null);
+                              setSelectedUsername(step.username);
+                            }}
                           >
                             {formatMemberDisplayName(step.username, state.aliases, maskPhone)}
                           </button>
@@ -1418,8 +1969,24 @@ export function ReimbursementView({
                   </div>
                 </div>
 
-                {/* 4 Team Summary Tiles */}
+                {/* 4 Team Summary Tiles (Meal & Group Dining FIRST with Self + Team dual visibility) */}
                 <div className="reimb-drawer-kpis tabular-nums">
+                  <div className="reimb-dkpi is-meal-tile">
+                    <span>餐费 / 聚餐（已合并）</span>
+                    <strong className="is-meal">
+                      ¥
+                      {formatMoney(
+                        selectedDetail.node.descendantCount > 0
+                          ? selectedDetail.node.teamMealTotalAlways
+                          : selectedDetail.node.selfMealTotalAlways,
+                      )}
+                    </strong>
+                    <small>
+                      {selectedDetail.node.descendantCount > 0
+                        ? `本人 ¥${formatMoney(selectedDetail.node.selfMealTotalAlways)} (${selectedDetail.node.selfMealCountAlways}笔) · 共 ${selectedDetail.node.teamMealCountAlways}笔`
+                        : `本人 ${selectedDetail.node.selfMealCountAlways} 笔`}
+                    </small>
+                  </div>
                   <div className="reimb-dkpi">
                     <span>整条团队累计</span>
                     <strong className="is-accent">
@@ -1443,20 +2010,13 @@ export function ReimbursementView({
                     </small>
                   </div>
                   <div className="reimb-dkpi">
-                    <span>团队餐费/聚餐</span>
-                    <strong className="is-meal">
-                      ¥{formatMoney(selectedDetail.node.teamMealAmount)}
-                    </strong>
-                    <small>已自动合并两类</small>
-                  </div>
-                  <div className="reimb-dkpi">
                     <span>整条线成员数</span>
                     <strong>{selectedDetail.node.descendantCount + 1} 人</strong>
                     <small>直属下级 {selectedDetail.node.directChildCount} 人</small>
                   </div>
                 </div>
 
-                {/* Team Category Breakdown Chips */}
+                {/* Team Category Breakdown Chips (Meal always sorted first) */}
                 <div className="reimb-drawer-cats tabular-nums">
                   {(
                     Object.entries(selectedDetail.node.teamByCategory) as Array<
@@ -1464,7 +2024,11 @@ export function ReimbursementView({
                     >
                   )
                     .filter(([, amt]) => amt !== 0)
-                    .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
+                    .sort((a, b) => {
+                      if (a[0] === 'meal') return -1;
+                      if (b[0] === 'meal') return 1;
+                      return Math.abs(b[1]) - Math.abs(a[1]);
+                    })
                     .map(([cid, amt]) => (
                       <span key={cid} className="reimb-row-cat-tag">
                         <span
@@ -1477,28 +2041,52 @@ export function ReimbursementView({
                     ))}
                 </div>
 
-                {/* Drawer Entry Filter Sub-tabs */}
-                <div className="reimb-drawer-tabs hide-on-export">
+                {/* Drawer Entry Filter Sub-tabs + Meal-Only Toggle */}
+                <div className="reimb-drawer-tabs-row hide-on-export">
+                  <div className="reimb-drawer-tabs">
+                    <button
+                      type="button"
+                      className={drawerTab === 'all' ? 'active' : ''}
+                      onClick={() => setDrawerTab('all')}
+                    >
+                      整条团队明细（{selectedDetail.allTeamEntries.length}）
+                    </button>
+                    <button
+                      type="button"
+                      className={drawerTab === 'self' ? 'active' : ''}
+                      onClick={() => setDrawerTab('self')}
+                    >
+                      仅本人（{selectedDetail.selfEntries.length}）
+                    </button>
+                    <button
+                      type="button"
+                      className={drawerTab === 'downline' ? 'active' : ''}
+                      onClick={() => setDrawerTab('downline')}
+                    >
+                      仅下级（{selectedDetail.downlineEntries.length}）
+                    </button>
+                  </div>
+
                   <button
                     type="button"
-                    className={drawerTab === 'all' ? 'active' : ''}
-                    onClick={() => setDrawerTab('all')}
+                    id="reimb-drawer-meal-only-btn"
+                    className={`reimb-drawer-meal-toggle ${drawerOnlyMeal ? 'active' : ''}`}
+                    onClick={() => {
+                      const next = !drawerOnlyMeal;
+                      setDrawerOnlyMeal(next);
+                      if (next) {
+                        setEnabledCategories((prev) =>
+                          prev.includes('meal') ? prev : ['meal', ...prev],
+                        );
+                      }
+                    }}
                   >
-                    整条团队明细（{selectedDetail.allTeamEntries.length}）
-                  </button>
-                  <button
-                    type="button"
-                    className={drawerTab === 'self' ? 'active' : ''}
-                    onClick={() => setDrawerTab('self')}
-                  >
-                    仅本人（{selectedDetail.selfEntries.length}）
-                  </button>
-                  <button
-                    type="button"
-                    className={drawerTab === 'downline' ? 'active' : ''}
-                    onClick={() => setDrawerTab('downline')}
-                  >
-                    仅下级（{selectedDetail.downlineEntries.length}）
+                    <Utensils size={12} />
+                    <span>
+                      {drawerOnlyMeal
+                        ? `仅看餐费/聚餐（${drawerMealCount}）`
+                        : `只看餐费/聚餐（${drawerMealCount}）`}
+                    </span>
                   </button>
                 </div>
 
