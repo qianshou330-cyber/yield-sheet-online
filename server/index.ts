@@ -11,16 +11,20 @@ const projectRoot = isCompiled
   ? path.resolve(__dirname, '..', '..')
   : path.resolve(__dirname, '..');
 
+const host = process.env.HOST || '0.0.0.0';
 const port = Number(process.env.PORT || 3001);
 const dataDir = process.env.DATA_DIR
   ? path.resolve(process.env.DATA_DIR)
   : path.join(projectRoot, 'data');
+const seedJsonPath = process.env.SEED_JSON_PATH
+  ? path.resolve(process.env.SEED_JSON_PATH)
+  : path.join(projectRoot, 'data', 'workbook.json');
 const staticDir = path.join(projectRoot, 'dist');
 
-const app = createAppServer({ dataDir, staticDir });
+const app = createAppServer({ dataDir, staticDir, seedJsonPath });
 
-app.server.listen(port, '0.0.0.0', () => {
-  console.log(`[yield-sheet-online] listening on http://0.0.0.0:${port}`);
+app.server.listen(port, host, () => {
+  console.log(`[yield-sheet-online] listening on http://${host}:${port}`);
   console.log(`[yield-sheet-online] sqlite data dir: ${dataDir}`);
 });
 

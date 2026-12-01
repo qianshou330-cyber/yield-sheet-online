@@ -46,7 +46,8 @@ const LOCAL_HISTORY_KEY = 'yield_sheet_online_history_v1';
 const LOCAL_DIRTY_KEY = 'yield_sheet_github_dirty_v1';
 const CLOUD_API_BASE_KEY = 'yield_sheet_cloud_api_v1';
 const MAX_LOCAL_HISTORY = 50;
-const HEALTH_TIMEOUT_MS = 3500;
+const HEALTH_TIMEOUT_MS = 8000;
+const SERVER_RECONCILE_INTERVAL_MS = 20000;
 const GITHUB_DEBOUNCE_MS = 900;
 
 interface LocalStoredState {
@@ -213,8 +214,18 @@ export function getLastLocalWriteError(): string | null {
   return lastLocalWriteError;
 }
 
+export function resolveSameOriginApiUrl(path: string, pathnameOverride?: string): string {
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  const pathname =
+    pathnameOverride ?? (typeof window !== 'undefined' ? window.location.pathname : '/');
+  if (!pathname || pathname === '/') return normalizedPath;
+  const baseDir = pathname.endsWith('/') ? pathname : pathname.replace(/[^/]*$/, '');
+  if (!baseDir || baseDir === '/') return normalizedPath;
+  return `${baseDir}${normalizedPath.replace(/^\/+/, '')}`;
+}
+
 function buildApiUrl(path: string, apiBase = getEffectiveApiBase()): string {
-  return apiBase ? `${apiBase}${path}` : path;
+  return apiBase ? `${apiBase}${path}` : resolveSameOriginApiUrl(path);
 }
 
 function buildWebSocketUrl(apiBase: string): string {
@@ -225,22 +236,22 @@ function buildWebSocketUrl(apiBase: string): string {
     return u.toString();
   }
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${proto}//${window.location.host}/api/ws`;
+  return `${proto}//${window.location.host}${resolveSameOriginApiUrl('/api/ws')}`;
 }
 
 export async function probeBackendHealth(
   candidateBase: string,
 ): Promise<{ ok: boolean; info?: HealthResponse; error?: string }> {
   const normalized = normalizeApiBase(candidateBase);
-  const url = normalized ? `${normalized}/api/health` : '/api/health';
+  const url = buildApiUrl('/api/health', normalized);
   try {
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), HEALTH_TIMEOUT_MS);
+    const timer = globalThis.setTimeout(() => controller.abort(), HEALTH_TIMEOUT_MS);
     const res = await fetch(url, {
       cache: 'no-store',
       signal: controller.signal,
     });
-    window.clearTimeout(timer);
+    globalThis.clearTimeout(timer);
     if (!res.ok) {
       return { ok: false, error: `HTTP ${res.status}` };
     }
@@ -261,7 +272,22 @@ export async function probeBackendHealth(
   }
 }
 
-function isStaticGitHubPagesHost(): boolean {
+export async function probeBackendHealthWithRetry(
+  candidateBase: string,
+  retries = 1,
+  retryDelayMs = 600,
+): Promise<{ ok: boolean; info?: HealthResponse; error?: string }> {
+  let result = await probeBackendHealth(candidateBase);
+  for (let attempt = 0; !result.ok && attempt < retries; attempt += 1) {
+    await new Promise<void>((resolve) => {
+      globalThis.setTimeout(resolve, retryDelayMs);
+    });
+    result = await probeBackendHealth(candidateBase);
+  }
+  return result;
+}
+
+export function isStaticGitHubPagesHost(): boolean {
   if (typeof window === 'undefined') return false;
   return window.location.hostname.toLowerCase().endsWith('.github.io');
 }
@@ -274,7 +300,7 @@ export async function detectConnection(): Promise<StorageConnectionInfo> {
       const shouldProbeServer = Boolean(apiBase) || !isStaticGitHubPagesHost();
 
       if (shouldProbeServer) {
-        const probed = await probeBackendHealth(apiBase);
+        const probed = await probeBackendHealthWithRetry(apiBase, 1);
         if (probed.ok && probed.info) {
           const realtime: RealtimeTransport =
             probed.info.realtime === 'ws' || probed.info.realtime === 'sse'
@@ -701,6 +727,7 @@ async function requestJson<T>(
 
   const res = await fetch(url, {
     ...init,
+    cache: 'no-store',
     keepalive: useKeepalive,
     headers: {
       'Content-Type': 'application/json',
@@ -1185,6 +1212,7 @@ export function subscribeEvents(handlers: {
   onPresence: (event: SsePresenceEvent) => void;
   onStatusChange: (connected: boolean) => void;
   onReconnect?: () => void;
+  getCurrentVersion?: () => number;
 }): () => void {
   let cleanup: (() => void) | null = null;
   let cancelled = false;
@@ -1310,7 +1338,31 @@ export function subscribeEvents(handlers: {
           // ignore
         }
       });
-      cleanup = () => es.close();
+
+      // Lightweight periodic version check while tab is visible so stalled mobile/proxy SSE streams still stay in sync
+      const reconcileTimer = window.setInterval(() => {
+        if (cancelled || document.visibilityState !== 'visible') return;
+        void probeBackendHealth(conn.apiBase).then((res) => {
+          if (cancelled || !res.ok || !res.info) return;
+          handlers.onPresence({
+            type: 'presence',
+            onlineCount: res.info.onlineCount,
+          });
+          const currentVersion = handlers.getCurrentVersion?.();
+          if (
+            typeof currentVersion === 'number' &&
+            currentVersion > 0 &&
+            res.info.version !== currentVersion
+          ) {
+            handlers.onReconnect?.();
+          }
+        });
+      }, SERVER_RECONCILE_INTERVAL_MS);
+
+      cleanup = () => {
+        window.clearInterval(reconcileTimer);
+        es.close();
+      };
       return;
     }
 

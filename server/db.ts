@@ -13,10 +13,27 @@ export interface StoredSnapshot {
   workbook: WorkbookState;
 }
 
+function loadSeedFromJsonFile(seedJsonPath?: string): WorkbookState | null {
+  if (!seedJsonPath) return null;
+  try {
+    if (!fs.existsSync(seedJsonPath)) return null;
+    const raw = fs.readFileSync(seedJsonPath, 'utf8');
+    const parsed = JSON.parse(raw) as { workbook?: WorkbookState } & Partial<WorkbookState>;
+    const candidate = parsed?.workbook ?? (parsed as WorkbookState);
+    const hasMonths = Array.isArray(candidate?.months) && candidate.months.length > 0;
+    const hasLegacy =
+      Array.isArray(candidate?.marketRows) && Array.isArray(candidate?.plans);
+    if (!candidate || (!hasMonths && !hasLegacy)) return null;
+    return normalizeWorkbook(candidate);
+  } catch {
+    return null;
+  }
+}
+
 export class WorkbookStore {
   private readonly db: DatabaseSync;
 
-  constructor(dataDir: string, dbFileName = 'yield-sheet.db') {
+  constructor(dataDir: string, dbFileName = 'yield-sheet.db', seedJsonPath?: string) {
     fs.mkdirSync(dataDir, { recursive: true });
     const dbPath = path.join(dataDir, dbFileName);
     this.db = new DatabaseSync(dbPath);
@@ -47,7 +64,7 @@ export class WorkbookStore {
       .get() as { version: number } | undefined;
 
     if (!existing) {
-      const seed = createSeedWorkbook();
+      const seed = loadSeedFromJsonFile(seedJsonPath) ?? createSeedWorkbook();
       const now = new Date().toISOString();
       const json = JSON.stringify(seed);
       this.db.exec('BEGIN IMMEDIATE');

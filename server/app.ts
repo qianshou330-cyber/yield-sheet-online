@@ -47,6 +47,7 @@ const MIME_TYPES: Record<string, string> = {
 export interface AppServerOptions {
   dataDir: string;
   staticDir?: string;
+  seedJsonPath?: string;
 }
 
 export interface AppServerHandle {
@@ -117,7 +118,7 @@ function serveStaticFile(
 }
 
 export function createAppServer(options: AppServerOptions): AppServerHandle {
-  const store = new WorkbookStore(options.dataDir);
+  const store = new WorkbookStore(options.dataDir, undefined, options.seedJsonPath);
   const sse = new SseHub();
 
   const server = http.createServer(async (req, res) => {

@@ -151,4 +151,39 @@ describe('Collaborative backend REST + SQLite + SSE', () => {
     });
     expect(addMonth.status).toBe(201);
   });
+
+  it('seeds a brand-new database from seedJsonPath and preserves edits across restarts', async () => {
+    const seedDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yield-sheet-seed-'));
+    const seedJsonPath = path.join(seedDir, 'workbook.json');
+    try {
+      const baseSnap = (await (await fetch(`${baseUrl}/api/workbook`)).json()) as WorkbookSnapshotResponse;
+      const customWorkbook = structuredClone(baseSnap.workbook);
+      customWorkbook.brandPrefix = '自建服务器实盘测试';
+      fs.writeFileSync(
+        seedJsonPath,
+        JSON.stringify({ version: 1, updatedAt: new Date().toISOString(), workbook: customWorkbook }),
+      );
+
+      const seededHandle = createAppServer({ dataDir: seedDir, seedJsonPath });
+      try {
+        expect(seededHandle.store.getSnapshot().workbook.brandPrefix).toBe('自建服务器实盘测试');
+        seededHandle.store.mutate('修改标题', (draft) => {
+          draft.brandPrefix = '运行后修改的标题';
+        });
+      } finally {
+        await seededHandle.close();
+      }
+
+      // Re-open with same seedJsonPath: must preserve existing SQLite edits and NOT re-seed
+      const reopened = createAppServer({ dataDir: seedDir, seedJsonPath });
+      try {
+        expect(reopened.store.getSnapshot().workbook.brandPrefix).toBe('运行后修改的标题');
+        expect(reopened.store.getSnapshot().version).toBe(2);
+      } finally {
+        await reopened.close();
+      }
+    } finally {
+      fs.rmSync(seedDir, { recursive: true, force: true });
+    }
+  });
 });

@@ -21,7 +21,9 @@ import {
   flushGitHubSyncNow,
   getLastLocalWriteError,
   hasPendingGitHubSync,
+  isStaticGitHubPagesHost,
   parseBackupJsonText,
+  resetStorageDetection,
   subscribeConnectionInfo,
   subscribeEvents,
   type StorageConnectionInfo,
@@ -114,6 +116,7 @@ export function App() {
   const cardRef = useRef<HTMLDivElement>(null);
   const versionRef = useRef(0);
   const savingRef = useRef(false);
+  const connectionModeRef = useRef(connection.mode);
   const readonlyWarnedRef = useRef(false);
 
   useEffect(() => {
@@ -123,6 +126,10 @@ export function App() {
   useEffect(() => {
     savingRef.current = saving;
   }, [saving]);
+
+  useEffect(() => {
+    connectionModeRef.current = connection.mode;
+  }, [connection.mode]);
 
   useEffect(() => {
     return subscribeConnectionInfo((info) => {
@@ -180,12 +187,12 @@ export function App() {
     setLoadError(null);
 
     const refreshFromCloudIfStale = async () => {
-      if (hasPendingGitHubSync()) return;
+      if (hasPendingGitHubSync() || savingRef.current) return;
       try {
         const snap = await api.getWorkbook();
         if (!active) return;
         setConnection(snap.connection);
-        if (snap.version > versionRef.current) {
+        if (snap.version !== versionRef.current) {
           applyServerSnapshot(snap);
         }
       } catch {
@@ -234,6 +241,7 @@ export function App() {
       onReconnect: () => {
         if (active) void refreshFromCloudIfStale();
       },
+      getCurrentVersion: () => versionRef.current,
       onUpdate: (evt) => {
         if (!active) return;
         const normalized = normalizeWorkbook(evt.workbook);
@@ -266,6 +274,15 @@ export function App() {
       }
     };
 
+    const handleOnline = () => {
+      if (!isStaticGitHubPagesHost() && connectionModeRef.current !== 'server') {
+        resetStorageDetection();
+        setConnectionEpoch((n) => n + 1);
+        return;
+      }
+      void refreshFromCloudIfStale();
+    };
+
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
       const activeEl = document.activeElement;
       if (activeEl instanceof HTMLInputElement && activeEl.classList.contains('inline-input')) {
@@ -285,6 +302,7 @@ export function App() {
 
     document.addEventListener('visibilitychange', handleVisibilityOrFocus);
     window.addEventListener('focus', handleVisibilityOrFocus);
+    window.addEventListener('online', handleOnline);
     window.addEventListener('beforeunload', handleBeforeUnload);
 
     return () => {
@@ -292,6 +310,7 @@ export function App() {
       unsubscribe();
       document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
       window.removeEventListener('focus', handleVisibilityOrFocus);
+      window.removeEventListener('online', handleOnline);
       window.removeEventListener('beforeunload', handleBeforeUnload);
     };
   }, [applyServerSnapshot, showToast, connectionEpoch]);
