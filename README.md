@@ -1,39 +1,49 @@
-# 贵金属多期收益复利协同表 & 白金私募客户月报生成器 (`yield-sheet-online`)
+# 贵金属多期收益复利协同表 · 收益脑图 · 报销上下级统计 (`yield-sheet-online`)
 
-- **在线公网直接访问（GitHub Pages）**：https://qianshou330-cyber.github.io/yield-sheet-online/
-- **零服务器云端自动保存（推荐 · GitHub 仓库直连）**：数据直接存于本仓库 `data/workbook.json`——**无需注册 Cloudflare 或任何第三方服务器**，所有人打开原链接免登录自动拉取最新云端数据，管理员本机填 1 次 GitHub Token 后编辑即自动防抖提交上云，且自动带无限 Git 历史版本回滚！
-- **可选免 Token 多人实时后端**：仓库亦内置 `worker/`（Cloudflare Workers SQLite + WebSocket）与 `Dockerfile`（Node.js 22 + SQLite WAL + SSE）。
+> 当前版本：**`v2.4.1`** ｜ 100% 自托管零外链 ｜ 经典蓝白 & 黑曜石高定双皮肤 ｜ 苹果级圆润自托管字体 ｜ Node.js 22 + SQLite WAL + SSE 多端实时同步
 
-## 核心亮点
+- **在线演示（GitHub Pages）**：https://qianshou330-cyber.github.io/yield-sheet-online/
+- **项目同步记忆与架构决策**：请阅读 [MEMORY.md](./MEMORY.md) 与 [AGENTS.md](./AGENTS.md)
 
-1. **GitHub 仓库直连云端自动保存（零额外平台、永久免费不休眠）**：
-   - **查看/截图零门槛**：任何设备、手机微信、客户打开 `https://qianshou330-cyber.github.io/yield-sheet-online/` 都会自动从本仓库 `data/workbook.json` 拉取最新数据（内置 GitHub API → Raw → jsDelivr 三级容灾加速）。
-   - **编辑自动上云**：点击顶部状态栏 → 在「GitHub 仓库直连」中粘贴 1 次仅限本仓库 `Contents: Read and write` 的 Fine-grained Token（仅保存在本机浏览器，不上传、不写入链接），此后修改单元格自动合并防抖提交到 GitHub，并支持在「历史」抽屉中回滚任意云端提交版本。
-   - 推送至 `data/**` 已配置 `paths-ignore`，日常录入数据不会触发无谓的 GitHub Pages 重构。
-2. **多月份独立分表 + 12 月独立统计与精简截图**：
-   - 顶部一键切换 `11月` | `12月` | `+ 新增月份`，已预置完整 11 月实盘数据与空白 `12月` 日历（自动标好 2026 年 12 月周末理财日 `12月5/6、12/13、19/20、26/27日`）。
-   - 切至 `12月` 后，主表格、KPI、走势图、三档对比、客户月报、手机竖版战报、PNG/Excel 导出**严格仅统计 12 月当月数据，绝不混入 11 月 30 行**。
-   - **快速截图自动隐藏未录入空行**：12 月初只填了几天时，导出的 PNG 自动隐藏未来空白行，图片精炼紧凑。
-3. **一处录入、6 表同时自动重算**：预置 `12,000 本金方案` 与 `16,000 本金方案` × `普通成员(2期)` / `推广成员(3期)` / `合伙人(4期)`，支持 `+ 新增自定义本金方案`。
-4. **白金私募月报风「客户汇报视图」**：支持直接切月、2x 超清完整报告长图 (PNG)、750px 微信手机竖版战报 (PNG) 与 Excel (`.xlsx`)，以及全量 JSON 备份导入/导出。
+---
 
-## 30 秒开启 GitHub 仓库直连自动保存（无需任何服务器）
+## 核心功能全景
 
-1. 打开 [GitHub Fine-grained Token 创建页](https://github.com/settings/personal-access-tokens/new)：
-   - **Repository access** 选 `Only select repositories` → 仅勾选 `yield-sheet-online`；
-   - **Repository permissions** → **Contents** 设为 `Read and write`；
-   - 点击 **Generate token** 并复制。
-2. 打开 [yield-sheet-online](https://qianshou330-cyber.github.io/yield-sheet-online/)，点击顶部状态栏 → 粘贴 Token → 点「保存配置」（或「保存并立即上传当前数据」）。
-3. 完成后顶部亮起绿灯 **`GitHub 云端自动保存`**，以后每次录入行情都会自动保存到云端 `data/workbook.json`，任意手机/微信/电脑重开链接都是最新数据！
+### 1. 在线填表协同工作台（一处录入，6 表自动重算）
+- 预置 `12,000` / `16,000` 本金方案 × `普通成员（2期）` / `推广成员（3期）` / `合伙人（4期）`，支持 `+ 新增自定义本金方案`、多月份独立隔离分表（`11月` / `12月` / `+ 新增月份`）、周末理财日历、键盘导航、历史版本回滚与全量 JSON 导入导出。
+- 顶部「设置 → 字体风格」支持 3 套 100% 自托管圆润字体一键切换：默认 **苹果全圆丝滑风**（`Nunito Variable` + `霞鹜 975 圆体 SC`）、**苹果苹方 1:1 柔润**（`PingFang SC` / `MiSans VF`）、**阿里方圆高定风**（`AlimamaFangYuanTiVF`）。
+
+### 2. ✦ 收益脑图（交互式复利演示）
+- 将不同本金、期数、周末理财、四周节奏与跨月结转绘制为可交互高亮思维导图，支持「仅看当前档」纯净模式、节点点击直达对应日期与月份、一键导出横版演示 PNG 与 750px 手机竖版微信海报。
+
+### 3. 白金私募「客户汇报」与一键 6 图批量导出
+- 支持「经典蓝白」与「黑曜石高定」双皮肤实时切换、单行 50px 紧凑工具栏（「显示项 ▾」下拉收纳）、2x 超清完整长图 PNG、750px 手机竖版战报、以及**一键批量导出全套 6 张 2x 高清长图**（12,000 & 16,000 × 普通 2 期 / 推广 3 期 / 合伙人 4 期，可选附带脑图）与 Excel (`.xlsx`)。
+- 导出高清长图时按画面实际字符选择性内嵌 WOFF2 字形分片，无外链依赖、宽表 18 列完整不截断。
+
+### 4. 报销统计 × 多层上下级自动聚合（`v2.4.1`）
+- **表格直读与智能分类**：拖拽/上传资金明细 `.xlsx / .xls / .csv`，浏览器本地完成两遍扫描建树（保留 0 报销经手中间上级不断链），自动过滤交易/配资/垫资/开户扶持本金，**强制合并「聚餐报销」与「餐费」为同一类**，自动识别显式及无名/数字单号 `subhand` 冲销扣回。
+- **收紧默认 5 类纯报销口径**：默认仅统计 `餐费/聚餐`、`工作室`、`水果物资`、`团建市场`、`差旅住宿`，将 `个人扶持`、`红包补贴`、`工资薪酬`、`业务奖励` 收纳至顶部虚线可选对比开关。
+- **单账号搜索「餐费优先专属视图」**：输入手机号或中文备注名时，顶部 4 张大卡片自动切为该账号专属视图（卡 1 放大展示「本人餐费/聚餐」、卡 2 展示「整条团队餐费/聚餐」或无下级时的「直属上级链」），一键直达餐费逐笔流水。
+- **全场景备注名与对账导出**：支持在抽屉、聚焦条、树状表、排行榜 4 处一键起中文名/清空备注（SSE 全员实时同步），支持一键「隐藏手机号中间 4 位」，以及整盘 3-Sheet / 单团队 2-Sheet 对账 Excel 与 2x 高清对账图导出。
+
+---
 
 ## 本地运行与测试
 
 ```bash
 npm install
 npm run dev              # 前端 + Node.js 本地协同后端开发模式
-npm test                 # 运行公式精度 + 业绩分析 + 多月隔离 + GitHub直连 + Worker/Node 持久化测试
-npm run typecheck        # 前后端 TypeScript 类型检查
+npm run typecheck        # 前端 + Node 服务端 TypeScript 类型检查
 npm run typecheck:worker # Cloudflare Worker TypeScript 类型检查
-npm run build
-npm start                # 一体化生产服务 http://localhost:3001
+npm test                 # 运行全部单元测试与 SQLite 隔离集成测试
+npm run build            # 构建前后端生产产物
+npm start                # 启动一体化自托管服务（默认端口 3001，可通过 PORT / DATA_DIR 配置）
 ```
+
+## 部署方式
+
+1. **自有 Linux 服务器 / Docker（推荐 · 免 Token 实时多人协同）**：
+   - 使用内置 `Dockerfile` 或 `node dist-server/server/index.js` 运行，通过 `DATA_DIR` 挂载持久化 SQLite 目录，自动开启 `workbook_state` 与 `reimbursement_state` 双隔离表 + SSE 实时同步。
+2. **GitHub Pages（纯前端 + 可选 GitHub 仓库直连）**：
+   - 推送 `main` 自动触发 `.github/workflows/deploy-pages.yml` 部署；管理员可在前端「GitHub 仓库直连」填入仅限本仓库 `Contents: Read and write` 的 Fine-grained Token 实现零服务器云端自动保存。
+3. **可选 Cloudflare Workers**：仓库内置 `worker/` 与 `wrangler.jsonc`。

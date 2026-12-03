@@ -54,12 +54,12 @@ describe('Client same-origin sync, formatting & release notes', () => {
   it('never silently falls back to GitHub or localStorage on self-hosted server origin', async () => {
     vi.stubGlobal('window', {
       location: {
-        href: 'http://177.201.235.194:8088/',
-        hostname: '177.201.235.194',
+        href: 'http://203.0.113.10:8088/',
+        hostname: '203.0.113.10',
         pathname: '/',
-        origin: 'http://177.201.235.194:8088',
+        origin: 'http://203.0.113.10:8088',
         protocol: 'http:',
-        host: '177.201.235.194:8088',
+        host: '203.0.113.10:8088',
       },
       history: { replaceState: vi.fn() },
     });
